@@ -49,6 +49,8 @@ try:
         append_prompt_suffix,
         contains_han as _contains_han,
         contains_japanese as _contains_japanese,
+        detect_input_language,
+        resolve_output_language,
     )
     from .api_key_utils import resolve_api_key_path
 except ImportError:
@@ -68,6 +70,8 @@ except ImportError:
         append_prompt_suffix,
         contains_han as _contains_han,
         contains_japanese as _contains_japanese,
+        detect_input_language,
+        resolve_output_language,
     )
     from api_key_utils import resolve_api_key_path
 
@@ -264,17 +268,6 @@ def tensor2pil(image):
         return out
     return [Image.fromarray(np.clip(255.0 * image.cpu().numpy().squeeze(), 0, 255).astype(np.uint8))]
 
-def get_caption_language(prompt):
-    ranges = [
-        ('\u4e00', '\u9fff'),  # CJK Unified Ideographs
-        # ('\u3400', '\u4dbf'),  # CJK Unified Ideographs Extension A
-        # ('\u20000', '\u2a6df'), # CJK Unified Ideographs Extension B
-    ]
-    for char in prompt:
-        if any(start <= char <= end for start, end in ranges):
-            return 'zh'
-    return 'en'
-
 def contains_cjk(text):
     return _contains_han(text)
 
@@ -361,14 +354,12 @@ def api_edit(prompt, img_list, model="qwen3.7-plus", save_tokens=True, api_key=N
 def polish_prompt_edit(api_key, prompt, img, model="qwen3.7-plus", max_retries=10, save_tokens=True, target_language="auto"):
     retries = 0
     
-    # Detect original language
-    original_lang = get_caption_language(prompt)
-    
-    # Determine target language
-    if target_language == "auto":
-        lang = original_lang
-    else:
-        lang = target_language
+    detected_language = detect_input_language(prompt)
+    lang = resolve_output_language(target_language, detected_language)
+    print(
+        f"[Qwen Prompt Rewriter] Language requested={target_language}, "
+        f"detected={detected_language}, resolved={lang}"
+    )
     
     # Select system prompt based on target language
     system_prompt = EDIT_SYSTEM_PROMPT_ZH if lang == "zh" else EDIT_SYSTEM_PROMPT_EN
@@ -441,14 +432,12 @@ def api(prompt, model, api_key=None, kwargs={}):
 def polish_prompt(api_key, prompt, model="qwen3.7-plus", max_retries=10, target_language="auto"):
     retries = 0
     
-    # Detect original language
-    original_lang = get_caption_language(prompt)
-    
-    # Determine target language
-    if target_language == "auto":
-        lang = original_lang
-    else:
-        lang = target_language
+    detected_language = detect_input_language(prompt)
+    lang = resolve_output_language(target_language, detected_language)
+    print(
+        f"[Qwen Prompt Rewriter] Language requested={target_language}, "
+        f"detected={detected_language}, resolved={lang}"
+    )
 
     # Add language hint regardless of original language
     if lang == "zh":

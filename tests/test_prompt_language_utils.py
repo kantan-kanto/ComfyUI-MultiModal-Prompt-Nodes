@@ -71,6 +71,9 @@ class PromptLanguageUtilsTests(unittest.TestCase):
     def test_detects_japanese_before_han(self):
         self.assertEqual(detect_input_language("少女がカメラを見る"), "ja")
 
+    def test_detects_kana_only_japanese(self):
+        self.assertEqual(detect_input_language("ゆっくりカメラをみる"), "ja")
+
     def test_detects_chinese(self):
         self.assertEqual(detect_input_language("少女看向镜头"), "zh")
 

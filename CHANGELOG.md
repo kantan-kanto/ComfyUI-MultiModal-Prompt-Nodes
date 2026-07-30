@@ -39,6 +39,12 @@ All notable changes to ComfyUI-MultiModal-Prompt-Nodes will be documented in thi
   - Joins enhanced prompts and quality suffixes with language-appropriate punctuation
   - Preserves existing English and Chinese sentence-ending punctuation without duplication
 
+- Unified automatic language routing across cloud and local prompt rewriting
+  - Uses shared Japanese, Chinese, and English detection for Qwen and Wan cloud paths
+  - Routes kana-only Japanese `auto` input to Chinese consistently while preserving explicit `en` and `zh` selections
+  - Passes the resolved language directly through Wan T2V/I2V API calls and Chinese correction passes instead of re-detecting modified prompts
+  - Preserves direct-call compatibility by defaulting Wan's low-level T2V/I2V API helpers to shared automatic language detection
+
 
 ## [1.0.14] - 2026-06-16
 

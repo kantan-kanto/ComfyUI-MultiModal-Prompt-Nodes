@@ -39,6 +39,10 @@ try:
         resolve_local_gguf_path,
         resolve_mmproj_path_for_model,
     )
+    from .prompt_language_utils import (
+        detect_input_language,
+        resolve_output_language,
+    )
     from .api_key_utils import resolve_api_key_path
 except ImportError:
     from qwen_api_models import (
@@ -52,6 +56,10 @@ except ImportError:
         discover_local_mmproj_files,
         resolve_local_gguf_path,
         resolve_mmproj_path_for_model,
+    )
+    from prompt_language_utils import (
+        detect_input_language,
+        resolve_output_language,
     )
     from api_key_utils import resolve_api_key_path
 
@@ -159,17 +167,6 @@ def tensor2pil(image):
         return out
     return [Image.fromarray(np.clip(255.0 * image.cpu().numpy().squeeze(), 0, 255).astype(np.uint8))]
 
-def get_caption_language(prompt):
-    """Detect if prompt contains Chinese characters"""
-    ranges = [
-        ('\u4e00', '\u9fff'),  # CJK Unified Ideographs
-    ]
-    for char in prompt:
-        if any(start <= char <= end for start, end in ranges):
-            return 'zh'
-    return 'en'
-
-
 def contains_cjk(text):
     for char in text:
         if '\u4e00' <= char <= '\u9fff':
@@ -214,10 +211,26 @@ def translate_wan_output_to_zh_api(api_key, text, model, task_type="t2v", image=
             task_type=task_type,
             save_tokens=save_tokens,
             api_key=api_key,
+            language="zh",
         )
-    return api(translation_prompt, model=model, task_type="t2v", api_key=api_key)
+    return api(
+        translation_prompt,
+        model=model,
+        task_type="t2v",
+        api_key=api_key,
+        language="zh",
+    )
 
-def api_with_image(prompt, img_list, model, task_type="i2v", save_tokens=True, api_key=None, kwargs={}):
+def api_with_image(
+    prompt,
+    img_list,
+    model,
+    task_type="i2v",
+    save_tokens=True,
+    api_key=None,
+    kwargs={},
+    language="auto",
+):
     """API call with image input for I2V tasks"""
     if not api_key:
         raise EnvironmentError("API_KEY is not set!")
@@ -226,9 +239,13 @@ def api_with_image(prompt, img_list, model, task_type="i2v", save_tokens=True, a
     print(f'Using "{model}" for Wan2.2 I2V prompt rewriting...')
     assert model in QWEN_API_VISION_MODEL_IDS, f'"{model}" is not available for Wan2.2 I2V API usage.'
     
-    # Select appropriate system prompt based on language
-    lang = get_caption_language(prompt)
-    system_prompt = WAN_I2V_SYSTEM_PROMPT_ZH if lang == 'zh' else WAN_I2V_SYSTEM_PROMPT_EN
+    detected_language = detect_input_language(prompt)
+    resolved_language = resolve_output_language(language, detected_language)
+    system_prompt = (
+        WAN_I2V_SYSTEM_PROMPT_ZH
+        if resolved_language == "zh"
+        else WAN_I2V_SYSTEM_PROMPT_EN
+    )
     
     messages = [
         {"role": "system", "content": system_prompt},
@@ -259,7 +276,14 @@ def api_with_image(prompt, img_list, model, task_type="i2v", save_tokens=True, a
     else:
         raise Exception(f'Failed to post: {response}')
 
-def api(prompt, model, task_type="t2v", api_key=None, kwargs={}):
+def api(
+    prompt,
+    model,
+    task_type="t2v",
+    api_key=None,
+    kwargs={},
+    language="auto",
+):
     """API call without image for T2V tasks"""
     if not api_key:
         raise EnvironmentError("API_KEY is not set!")
@@ -268,9 +292,13 @@ def api(prompt, model, task_type="t2v", api_key=None, kwargs={}):
     print(f'Using "{model}" for Wan2.2 T2V prompt rewriting...')
     assert model in QWEN_API_MODEL_IDS, f'"{model}" is not available for Wan2.2 T2V API usage.'
     
-    # Select appropriate system prompt based on language
-    lang = get_caption_language(prompt)
-    system_prompt = WAN_T2V_SYSTEM_PROMPT_ZH if lang == 'zh' else WAN_T2V_SYSTEM_PROMPT_EN
+    detected_language = detect_input_language(prompt)
+    resolved_language = resolve_output_language(language, detected_language)
+    system_prompt = (
+        WAN_T2V_SYSTEM_PROMPT_ZH
+        if resolved_language == "zh"
+        else WAN_T2V_SYSTEM_PROMPT_EN
+    )
     
     messages = [
         {'role': 'system', 'content': system_prompt},
@@ -305,21 +333,36 @@ def polish_prompt_wan(api_key, prompt, task_type="t2v", model="qwen3.7-plus", ma
         image: PIL Image object (required for I2V)
         save_tokens: Whether to compress image for token saving
     """
+    detected_language = detect_input_language(prompt)
+    language = resolve_output_language(target_language, detected_language)
     retries = 0
     
     while retries < max_retries:
         try:
             if task_type == "i2v" and image is not None:
                 # Use vision model for I2V
-                result = api_with_image(prompt, image, model=model, task_type=task_type, 
-                                       save_tokens=save_tokens, api_key=api_key)
+                result = api_with_image(
+                    prompt,
+                    image,
+                    model=model,
+                    task_type=task_type,
+                    save_tokens=save_tokens,
+                    api_key=api_key,
+                    language=language,
+                )
             else:
                 # Use text model for T2V
-                result = api(prompt, model=model, task_type=task_type, api_key=api_key)
+                result = api(
+                    prompt,
+                    model=model,
+                    task_type=task_type,
+                    api_key=api_key,
+                    language=language,
+                )
             
             polished_prompt = result.strip().replace("\n", " ")
 
-            if target_language == "zh" and not contains_cjk(polished_prompt):
+            if language == "zh" and not contains_cjk(polished_prompt):
                 print("[Warning] Output language mismatch (expected zh), converting output to simplified Chinese in a second pass")
                 protected_text, placeholders = protect_quoted_text(polished_prompt, "WTXT")
                 translated = translate_wan_output_to_zh_api(
@@ -411,6 +454,12 @@ class WanVideoPromptGenerator:
         try:
             # Convert task type to internal format
             task_internal = "i2v" if task_type == "Image-to-Video" else "t2v"
+            detected_language = detect_input_language(prompt)
+            lang = resolve_output_language(target_language, detected_language)
+            print(
+                f"[Wan2.2 Prompt Rewriter] Language requested={target_language}, "
+                f"detected={detected_language}, resolved={lang}"
+            )
             
             # Local or API model determination
             if llm_model.startswith("Local: "):
@@ -443,13 +492,6 @@ class WanVideoPromptGenerator:
                         pil_images = tensor2pil(image)
                     elif task_internal == "i2v":
                         raise ValueError("Image input is required for Image-to-Video task!")
-                    
-                    # configuration
-                    original_lang = get_caption_language(prompt)
-                    if target_language == "auto":
-                        lang = original_lang
-                    else:
-                        lang = target_language
                     
                     print(f'[Wan2.2 Prompt Rewriter] Using Local model')
                     print(f'[Wan2.2 Prompt Rewriter] Model: {model_filename}')
@@ -522,15 +564,6 @@ class WanVideoPromptGenerator:
                 if image is None:
                     raise ValueError("Image input is required for Image-to-Video task!")
             
-            # Detect original language
-            original_lang = get_caption_language(prompt)
-            
-            # Determine target language
-            if target_language == "auto":
-                lang = original_lang
-            else:
-                lang = target_language
-
             # Add language hint regardless of original language
             if lang == "zh":
                 prompt = f"[请仅使用简体中文输出。禁止输出英文；除非用户明确要求保留的原文如此，否则不要使用英文单词、英文标题或英文说明。只输出最终结果，不要解释。] {prompt}"
