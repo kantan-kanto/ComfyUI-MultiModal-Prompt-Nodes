@@ -1,6 +1,6 @@
 # ComfyUI-MultiModal-Prompt-Nodes
 
-**Version:** 1.0.14
+**Version:** 1.0.15
 **License:** GPL-3.0
 
 Multimodal prompt generator nodes for ComfyUI, designed to generate prompts for **Qwen-Image-Edit** and **Wan2.2**.  
@@ -12,6 +12,10 @@ Supports **local LLM / local GGUF models** (Qwen2.5-VL, Qwen3-VL, Qwen3.5 and Qw
 <summary><strong>Upgrade Notes for Existing Users</strong></summary>
 
 The following notes are intended for existing users upgrading from older releases.
+
+### v1.0.15 language and reliability changes
+
+Automatic language routing is now consistent across local, Qwen cloud, and Wan cloud workflows. Japanese and Chinese input resolve to Simplified Chinese in `auto` mode, while explicit `en` and `zh` selections remain authoritative. Cloud API retries now apply only to transient failures, and local GGUF model switching avoids unnecessary mmproj handler initialization.
 
 ### Qwen API model list updated for Qwen3.6 and Qwen3.7
 Cloud API model selection now includes newer Qwen3.6 and Qwen3.7 models, including `qwen3.7-plus`, `qwen3.7-max`, `qwen3.6-plus`, and `qwen3.6-flash`.
@@ -47,6 +51,8 @@ properly reloaded as part of the model switching process.
 Based on extensive testing, **Wan2.2** and **Qwen-Image-Edit** respond **significantly better to Chinese prompts than English prompts**. 
 
 **Recommendation:** Set `target_language` to **"zh"** (Chinese) for best results with these models, even if your input is in English. The models will generate more coherent and instruction-following outputs.
+
+When `target_language` is set to `auto`, Japanese and Chinese input produces Simplified Chinese output, while other input produces English output. Explicit `zh` or `en` selection always takes precedence over automatic detection. If enhanced output does not match the resolved language, the node performs one text-only correction pass while preserving quoted source text.
 
 ---
 
@@ -170,12 +176,14 @@ ComfyUI/models/LLM/
 
 ### 5. Configure API Key (Optional, for cloud models)
 
-For cloud API usage, create `api_key.txt` in the node folder:
+For cloud API usage, create `api_key.txt` in the actual installation directory of this custom node:
 ```
-ComfyUI/custom_nodes/ComfyUI-MultiModal-Prompt-Nodes/api_key.txt
+ComfyUI/custom_nodes/<your-installation-folder>/api_key.txt
 ```
 
-Add your Alibaba Cloud Dashscope API key to this file.
+Add your Alibaba Cloud DashScope API key to this file.
+
+The installation folder may be renamed, and installations under additional registered `custom_nodes` directories are supported. Each installation loads the key located beside its own node files.
 
 ---
 
@@ -191,7 +199,10 @@ Add your Alibaba Cloud Dashscope API key to this file.
   - `detailed`: Rich visual details
   - `concise`: Minimal, focused keywords
   - `creative`: Artistic interpretation
-- `target_language`: Output language (auto/en/zh)
+- `target_language`: Output language (`auto`/`en`/`zh`)
+  - `auto`: Simplified Chinese for Japanese or Chinese input; English for other input
+  - Explicit `en` or `zh` selection overrides automatic detection
+  - A language mismatch triggers one text-only correction pass while preserving quoted source text
 - `model`: Select from auto-detected local GGUF models
 - `mmproj`: mmproj file selection
   - `(Auto-detect)`: Automatically search for matching mmproj
@@ -220,7 +231,10 @@ Add your Alibaba Cloud Dashscope API key to this file.
 - `prompt_style`: 
   - `Qwen-Image-Edit`: For image editing tasks
   - `Qwen-Image`: For general image understanding
-- `target_language`: Output language (auto/zh/en)
+- `target_language`: Output language (`auto`/`zh`/`en`)
+  - `auto`: Simplified Chinese for Japanese or Chinese input; English for other input
+  - Explicit `zh` or `en` selection overrides automatic detection
+  - A language mismatch triggers one text-only correction pass while preserving quoted source text
 - `llm_model`: Model selection
   - `Local: xxx`: Local GGUF models (auto-detected)
   - API models: qwen3.7-plus, qwen3.7-max, qwen3.6-plus, qwen3.6-flash, etc.
@@ -228,7 +242,7 @@ Add your Alibaba Cloud Dashscope API key to this file.
   - `(Auto-detect)`: Automatic detection
   - `(Not required)`: For API models or text-only mode 
   - Specific file: Manual selection
-- `max_retries`: Retry attempts for API calls (default: 3)
+- `max_retries`: Maximum total attempts per cloud API operation (default: 3, maximum: 10)
 - `device`: CPU/GPU selection for local models
 - `save_tokens`: Compress images to save API tokens
 - `image2/image3` (optional): Additional context images
@@ -251,15 +265,22 @@ Add your Alibaba Cloud Dashscope API key to this file.
 - `task_type`: 
   - `Text-to-Video`: Generate video from text description
   - `Image-to-Video`: Generate video from image + text
-- `target_language`: Output language (auto/zh/en)
+- `target_language`: Output language (`auto`/`zh`/`en`)
+  - `auto`: Simplified Chinese for Japanese or Chinese input; English for other input
+  - Explicit `zh` or `en` selection overrides automatic detection
+  - A language mismatch triggers one text-only correction pass while preserving quoted source text
 - `llm_model`: Model selection
   - `Local: xxx`: Local GGUF models
   - API models: qwen3.7-plus, qwen3.7-max, qwen3.6-plus, qwen3.6-flash, etc.
 - `mmproj`: mmproj selection (same as other nodes)
-- `max_retries`: API retry attempts
+- `max_retries`: Maximum total attempts per cloud API operation (default: 3, maximum: 10)
 - `device`: CPU/GPU for local models
 - `save_tokens`: Image compression for API
 - `image` (optional): Reference frame for I2V tasks
+
+**Cloud API retry behavior:**
+
+Cloud API calls retry only transient connection failures and HTTP 408, 425, 429, 500, 502, 503, and 504 responses. Retries use interruptible exponential backoff and honor `Retry-After` when available. Authentication, validation, and response-format errors fail immediately.
 
 **Optimized for:**
 - Wan2.2 video generation
@@ -404,14 +425,16 @@ A: Your GPU may not be compatible with llama-cpp-python. Check:
 
 ### For Cloud API Models
 
-1. Create `api_key.txt` in the node directory:
+1. Create `api_key.txt` in the actual installation directory of this custom node:
 ```
-ComfyUI/custom_nodes/ComfyUI-MultiModal-Prompt-Nodes/api_key.txt
+ComfyUI/custom_nodes/<your-installation-folder>/api_key.txt
 ```
 
-2. Add your Alibaba Cloud Dashscope API key (single line, no quotes)
+2. Add your Alibaba Cloud DashScope API key (single line, no quotes)
 
 3. The key will be automatically loaded by Qwen and Wan nodes when using cloud API models
+
+The installation folder may be renamed, and installations under additional registered `custom_nodes` directories are supported. Each installation loads the key located beside its own node files.
 
 ### Security Notes
 - Never commit `api_key.txt` to version control
@@ -508,7 +531,10 @@ Areas needing help:
 
 See [CHANGELOG.md](CHANGELOG.md) for detailed version history.
 
-### Current Version: 1.0.14
-- Added compatibility with JamePeng `llama-cpp-python` MTMD handlers that use either `clip_model_path` or `mmproj_path`
-- Fixed recent Qwen local GGUF vision builds falling back to text-only mode when the handler expects `mmproj_path`
-- Improved mmproj logging so the selected projector is reported consistently without printing `None`
+### Current Version: 1.0.15
+- Unified Japanese, Chinese, and English language routing across local and cloud prompt rewriting
+- Added output-language validation with a conditional text-only correction pass
+- Improved local GGUF model reuse and switching to reduce unnecessary mmproj initialization and peak memory usage
+- Fixed API key discovery for renamed installations and additional custom-node directories
+- Improved Qwen and Wan cloud retries with transient-error classification, interruptible backoff, and safe DashScope error handling
+- Fixed language-appropriate quality suffix punctuation for Qwen-Image prompts

@@ -5,6 +5,9 @@ All notable changes to ComfyUI-MultiModal-Prompt-Nodes will be documented in thi
 
 ## [Unreleased]
 
+
+## [1.0.15] - 2026-07-31
+
 - Improved output-language compliance for local GGUF prompt enhancement
   - Separated Japanese, Chinese, and English input detection from explicit `auto` / `en` / `zh` output-language resolution
   - Preserved explicit target-language selection as authoritative and resolved Japanese `auto` input to Chinese for the currently supported output languages
@@ -233,9 +236,3 @@ All notable changes to ComfyUI-MultiModal-Prompt-Nodes will be documented in thi
 - Unified category: `multimodal/prompt`
 - Python 3.10+ support
 - Comprehensive error handling and user feedback
-
-## [Unreleased]
-
-### Planned
-- Workflow templates
-- Extended documentation
