@@ -45,6 +45,10 @@ try:
         resolve_local_gguf_path,
         resolve_mmproj_path_for_model,
     )
+    from .prompt_language_utils import (
+        contains_han as _contains_han,
+        contains_japanese as _contains_japanese,
+    )
 except ImportError:
     from qwen_api_models import (
         QWEN_API_MODELS,
@@ -57,6 +61,10 @@ except ImportError:
         discover_local_mmproj_files,
         resolve_local_gguf_path,
         resolve_mmproj_path_for_model,
+    )
+    from prompt_language_utils import (
+        contains_han as _contains_han,
+        contains_japanese as _contains_japanese,
     )
 
 dashscope.base_http_api_url = 'https://dashscope-intl.aliyuncs.com/api/v1'
@@ -264,16 +272,10 @@ def get_caption_language(prompt):
     return 'en'
 
 def contains_cjk(text):
-    for char in text:
-        if '\u4e00' <= char <= '\u9fff':
-            return True
-    return False
+    return _contains_han(text)
 
 def contains_japanese(text):
-    for char in text:
-        if ('\u3040' <= char <= '\u309f') or ('\u30a0' <= char <= '\u30ff') or ('\uff66' <= char <= '\uff9f'):
-            return True
-    return False
+    return _contains_japanese(text)
 
 def is_acceptable_zh_output(text):
     return contains_cjk(text) and not contains_japanese(text)

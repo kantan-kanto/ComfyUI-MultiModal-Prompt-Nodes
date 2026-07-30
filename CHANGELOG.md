@@ -3,6 +3,28 @@
 All notable changes to ComfyUI-MultiModal-Prompt-Nodes will be documented in this file.
 
 
+## [Unreleased]
+
+- Improved output-language compliance for local GGUF prompt enhancement
+  - Separated Japanese, Chinese, and English input detection from explicit `auto` / `en` / `zh` output-language resolution
+  - Preserved explicit target-language selection as authoritative and resolved Japanese `auto` input to Chinese for the currently supported output languages
+  - Moved concise output-language requirements after the user input so they remain the final instruction before generation
+  - Removed the duplicated special-style system prompt from the user message while retaining it in the dedicated `system` role
+
+- Added validated language correction without reducing first-pass enhancement quality
+  - Validates English and Chinese outputs after the normal image-aware enhancement pass
+  - Runs a single low-temperature, text-only correction pass only when the generated language does not match the resolved target language
+  - Preserves quoted source literals through correction and rejects a correction that still uses the wrong language
+  - Keeps the original image analysis, generation temperature, and enhancement result unchanged when the first-pass language is already valid
+
+- Improved shared language handling and diagnostics
+  - Added `prompt_language_utils.py` for script detection, target-language resolution, prompt construction, output validation, literal preservation, and correction-message construction
+  - Reused the shared Han and Japanese script checks in `qwen_nodes.py`
+  - Added logs for requested, detected, and resolved languages, first-pass validation, correction attempts, and the unmodified original prompt
+
+- Added unit tests for language detection and resolution, prompt ordering, output validation, quoted-literal preservation, conditional correction, and correction failure handling
+
+
 ## [1.0.14] - 2026-06-16
 
 - Fixed local Qwen GGUF vision handler initialization with recent JamePeng `llama-cpp-python` builds

@@ -43,12 +43,26 @@ try:
         resolve_local_gguf_path,
         resolve_mmproj_path_for_model,
     )
+    from .prompt_language_utils import (
+        build_enhancement_user_prompt,
+        detect_input_language,
+        ensure_output_language,
+        is_output_language_valid,
+        resolve_output_language,
+    )
 except ImportError:
     from local_gguf_utils import (
         discover_local_gguf_models,
         discover_local_mmproj_files,
         resolve_local_gguf_path,
         resolve_mmproj_path_for_model,
+    )
+    from prompt_language_utils import (
+        build_enhancement_user_prompt,
+        detect_input_language,
+        ensure_output_language,
+        is_output_language_valid,
+        resolve_output_language,
     )
 
 # llama-cpp-python imports
@@ -495,22 +509,15 @@ def tensor2pil(image_tensor) -> List[Image.Image]:
 
 def detect_language(text: str) -> str:
     """
-    Detect language from text (simple)
+    Detect the input language from its script.
     
     Args:
         text: Input text
     
     Returns:
-        'zh' or 'en'
+        'ja', 'zh', or 'en'
     """
-    # Check for CJK character ranges
-    cjk_ranges = [('\u4e00', '\u9fff')]
-    
-    for char in text:
-        if any(start <= char <= end for start, end in cjk_ranges):
-            return 'zh'
-    
-    return 'en'
+    return detect_input_language(text)
 
 
 def build_special_prompt(style: str, prompt: str, lang: str) -> tuple[str, str]:
@@ -525,12 +532,7 @@ def build_special_prompt(style: str, prompt: str, lang: str) -> tuple[str, str]:
     else:
         raise ValueError(f"Unsupported special prompt style: {style}")
 
-    if lang == "zh":
-        prompt = f"[请仅使用简体中文输出。禁止输出英文；除非用户明确要求保留的原文如此，否则不要使用英文单词、英文标题或英文说明。只输出最终结果，不要解释。] {prompt}"
-    elif lang == "en":
-        prompt = f"[Please output in English only. Output only the final result without explanation.] {prompt}"
-
-    return system_prompt, f"{system_prompt}\n\nUser Input: {prompt}\n\nRewritten Prompt:"
+    return system_prompt, build_enhancement_user_prompt(prompt, lang)
 
 
 def normalize_qwen_result(style: str, result: str) -> str:
@@ -977,6 +979,24 @@ def _raise_if_abort_detected(abort_requested: bool, response: Any) -> None:
     _throw_if_processing_interrupted()
     raise RuntimeError("Generation aborted")
 
+
+def _run_chat_completion(
+    model: Any,
+    messages: List[Dict[str, Any]],
+    max_tokens: int,
+    temperature: float,
+) -> str:
+    _throw_if_processing_interrupted()
+    with _AbortWatch(model) as abort_watch:
+        response = model.create_chat_completion(
+            messages=messages,
+            max_tokens=max_tokens,
+            temperature=temperature,
+        )
+        _raise_if_abort_detected(abort_watch.abort_requested, response)
+    return response["choices"][0]["message"]["content"]
+
+
 # ============================================================================
 # Prompt Rewriter Function
 # ============================================================================
@@ -1015,6 +1035,10 @@ def rewrite_prompt_with_gguf(
     if _model_manager is None:
         _model_manager = GGUFModelManager()
 
+    original_prompt = prompt
+    detected_lang = detect_language(original_prompt)
+    lang = resolve_output_language(target_language, detected_lang)
+
     # Load model
     model = _model_manager.load_model(
         model_path=model_path,
@@ -1022,15 +1046,12 @@ def rewrite_prompt_with_gguf(
         n_ctx=n_ctx,
         n_gpu_layers=n_gpu_layers,
     )
-    
-    # detection
-    detected_lang = detect_language(prompt)
-    lang = target_language if target_language != "auto" else detected_lang
-    
+
     if style in {"qwen_image", "qwen_image_edit", "wan_t2v", "wan_i2v"}:
-        system_prompt, prompt = build_special_prompt(style, prompt, lang)
+        system_prompt, prompt = build_special_prompt(style, original_prompt, lang)
     else:
         system_prompt = SYSTEM_PROMPTS.get(style, SYSTEM_PROMPTS["default"])
+        prompt = original_prompt
 
         if lang == "zh":
             prompt = f"[请用中文输出] {prompt}"
@@ -1067,24 +1088,48 @@ def rewrite_prompt_with_gguf(
             messages[1]["content"] = user_content
     
 
-    print(f"[Vision LLM Node] Generating with style='{style}', lang='{lang}'...")
+    print(
+        f"[Vision LLM Node] Generating with style='{style}', "
+        f"requested_lang='{target_language}', detected_input_lang='{detected_lang}', "
+        f"resolved_output_lang='{lang}'..."
+    )
 
-    _throw_if_processing_interrupted()
-    with _AbortWatch(model) as abort_watch:
-        response = model.create_chat_completion(
-            messages=messages,
-            max_tokens=max_tokens,
-            temperature=temperature,
-        )
-        _raise_if_abort_detected(abort_watch.abort_requested, response)
-    
-
-    result = response['choices'][0]['message']['content']
+    result = _run_chat_completion(
+        model=model,
+        messages=messages,
+        max_tokens=max_tokens,
+        temperature=temperature,
+    )
     result = normalize_qwen_result(style, result)
-    
-    print(f"[Vision LLM Node] Original: {prompt[:100]}...")
+
+    language_valid = is_output_language_valid(result, lang, original_prompt)
+    print(f"[Vision LLM Node] First-pass output language valid: {language_valid}")
+
+    if not language_valid:
+        print(
+            f"[Vision LLM Node] Output language mismatch; "
+            f"running one correction pass for '{lang}'..."
+        )
+        result, _ = ensure_output_language(
+            enhanced_prompt=result,
+            language=lang,
+            source_text=original_prompt,
+            correction_callback=lambda correction_messages: _run_chat_completion(
+                model=model,
+                messages=correction_messages,
+                max_tokens=max_tokens,
+                temperature=0.2,
+            ),
+        )
+        language_valid = is_output_language_valid(result, lang, original_prompt)
+        print(
+            f"[Vision LLM Node] Correction output language valid: "
+            f"{language_valid}"
+        )
+
+    print(f"[Vision LLM Node] Original: {original_prompt[:100]}...")
     print(f"[Vision LLM Node] Enhanced: {result[:100]}...")
-    
+
     return result
 
 # ============================================================================
