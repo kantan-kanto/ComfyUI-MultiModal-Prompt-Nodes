@@ -42,6 +42,28 @@ def resolve_output_language(target_language: str, detected_language: str) -> str
     return "zh" if detected_language in {"ja", "zh"} else "en"
 
 
+def append_prompt_suffix(prompt: str, suffix: str, language: str) -> str:
+    """Append a quality suffix with punctuation appropriate for the language."""
+    if language not in {"en", "zh"}:
+        raise ValueError(f"Unsupported output language: {language}")
+
+    prompt = prompt.strip()
+    suffix = suffix.strip()
+    if not prompt:
+        return suffix
+    if not suffix:
+        return prompt
+
+    if prompt.endswith((",", ".", "!", "?", ";", ":")):
+        separator = " "
+    elif prompt.endswith(("，", "。", "！", "？", "；", "：")):
+        separator = ""
+    else:
+        separator = "，" if language == "zh" else ", "
+
+    return f"{prompt}{separator}{suffix}"
+
+
 def output_requirements(language: str) -> str:
     if language == "zh":
         return (

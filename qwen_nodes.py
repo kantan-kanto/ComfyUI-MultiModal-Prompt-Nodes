@@ -46,6 +46,7 @@ try:
         resolve_mmproj_path_for_model,
     )
     from .prompt_language_utils import (
+        append_prompt_suffix,
         contains_han as _contains_han,
         contains_japanese as _contains_japanese,
     )
@@ -64,6 +65,7 @@ except ImportError:
         resolve_mmproj_path_for_model,
     )
     from prompt_language_utils import (
+        append_prompt_suffix,
         contains_han as _contains_han,
         contains_japanese as _contains_japanese,
     )
@@ -474,7 +476,7 @@ def polish_prompt(api_key, prompt, model="qwen3.7-plus", max_retries=10, target_
                 )
                 polished_prompt = restore_quoted_text(translated.strip().replace("\n", " "), placeholders)
 
-            return polished_prompt + magic_prompt
+            return append_prompt_suffix(polished_prompt, magic_prompt, lang)
         except Exception as e:
             error = e
             retries += 1

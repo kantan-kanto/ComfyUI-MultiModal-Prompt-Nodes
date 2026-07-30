@@ -1,6 +1,7 @@
 import unittest
 
 from prompt_language_utils import (
+    append_prompt_suffix,
     build_enhancement_user_prompt,
     build_language_correction_messages,
     detect_input_language,
@@ -13,6 +14,60 @@ from prompt_language_utils import (
 
 
 class PromptLanguageUtilsTests(unittest.TestCase):
+    def test_appends_english_suffix_with_comma_separator(self):
+        self.assertEqual(
+            append_prompt_suffix(
+                "A cinematic portrait",
+                "Ultra HD, 4K, cinematic composition",
+                "en",
+            ),
+            "A cinematic portrait, Ultra HD, 4K, cinematic composition",
+        )
+
+    def test_appends_chinese_suffix_with_fullwidth_comma(self):
+        self.assertEqual(
+            append_prompt_suffix("电影感肖像", "超清，4K，电影级构图", "zh"),
+            "电影感肖像，超清，4K，电影级构图",
+        )
+
+    def test_does_not_duplicate_existing_comma(self):
+        cases = [
+            ("A cinematic portrait,", "Ultra HD", "en", "A cinematic portrait, Ultra HD"),
+            ("电影感肖像，", "超清", "zh", "电影感肖像，超清"),
+        ]
+        for prompt, suffix, language, expected in cases:
+            with self.subTest(prompt=prompt):
+                self.assertEqual(
+                    append_prompt_suffix(prompt, suffix, language),
+                    expected,
+                )
+
+    def test_preserves_existing_sentence_terminator(self):
+        cases = [
+            ("A cinematic portrait.", "Ultra HD", "en", "A cinematic portrait. Ultra HD"),
+            ("电影感肖像。", "超清", "zh", "电影感肖像。超清"),
+            ("A cinematic portrait!", "Ultra HD", "en", "A cinematic portrait! Ultra HD"),
+            ("电影感肖像！", "超清", "zh", "电影感肖像！超清"),
+        ]
+        for prompt, suffix, language, expected in cases:
+            with self.subTest(prompt=prompt):
+                self.assertEqual(
+                    append_prompt_suffix(prompt, suffix, language),
+                    expected,
+                )
+
+    def test_suffix_join_handles_whitespace_and_empty_values(self):
+        self.assertEqual(
+            append_prompt_suffix("  portrait  ", "  Ultra HD  ", "en"),
+            "portrait, Ultra HD",
+        )
+        self.assertEqual(append_prompt_suffix("", " Ultra HD ", "en"), "Ultra HD")
+        self.assertEqual(append_prompt_suffix(" portrait ", "", "en"), "portrait")
+
+    def test_suffix_join_rejects_unsupported_language(self):
+        with self.assertRaisesRegex(ValueError, "Unsupported output language"):
+            append_prompt_suffix("portrait", "Ultra HD", "ja")
+
     def test_detects_japanese_before_han(self):
         self.assertEqual(detect_input_language("少女がカメラを見る"), "ja")
 
