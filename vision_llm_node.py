@@ -694,6 +694,53 @@ class GGUFModelManager:
             bool(use_vision),
         )
 
+    def _resolve_chat_handler_spec(
+        self,
+        mmproj_path: Optional[str],
+        force_no_mmproj: bool,
+        is_qwen2: bool,
+        is_qwen3: bool,
+        is_qwen35: bool,
+    ) -> tuple[Optional[type], Dict[str, Any], Optional[str]]:
+        """Resolve vision-handler configuration without constructing a handler."""
+        if force_no_mmproj:
+            print("[GGUFModelManager] Text-only mode forced: mmproj not required")
+            return None, {}, None
+
+        handler_cls = None
+        handler_kwargs: Dict[str, Any] = {}
+        handler_label = None
+
+        if is_qwen2 and QWEN2_AVAILABLE:
+            if mmproj_path is not None and os.path.exists(mmproj_path):
+                handler_cls = Qwen25VLChatHandler
+                handler_kwargs = _mmproj_kwargs_for_handler(handler_cls, mmproj_path)
+                handler_label = "Qwen2.5-VL"
+            else:
+                print("[GGUFModelManager] Error: Qwen2.5-VL requires an existing mmproj file")
+        elif is_qwen3 and QWEN3_AVAILABLE:
+            if mmproj_path is not None and os.path.exists(mmproj_path):
+                handler_cls = Qwen3VLChatHandler
+                handler_kwargs = _mmproj_kwargs_for_handler(handler_cls, mmproj_path)
+                handler_label = "Qwen3-VL"
+            else:
+                print("[GGUFModelManager] Error: Qwen3-VL requires an existing mmproj file")
+        elif is_qwen35 and QWEN35_AVAILABLE:
+            if mmproj_path is not None and os.path.exists(mmproj_path):
+                handler_cls = Qwen35ChatHandler
+                handler_kwargs = {
+                    **_mmproj_kwargs_for_handler(handler_cls, mmproj_path),
+                    "enable_thinking": False,
+                    "image_min_tokens": 1024,
+                }
+                handler_label = "Qwen3.5/3.6"
+            else:
+                print("[GGUFModelManager] Error: Qwen3.5/3.6 requires an existing mmproj file")
+        else:
+            print("[GGUFModelManager] Using text-only mode")
+
+        return handler_cls, handler_kwargs, handler_label
+
     def load_model(
         self,
         model_path: str,
@@ -756,68 +803,16 @@ class GGUFModelManager:
             mmproj_path = self._normalize_path(mmproj_path)
             print(f"[GGUFModelManager] Using mmproj: {mmproj_path}")
 
-        # Decide vision mode + initialize handler
-        use_vision = False
-        chat_handler = None
-
-        if force_no_mmproj:
-            print("[GGUFModelManager] Text-only mode forced: mmproj not required")
-            chat_handler = None
-            use_vision = False
-        elif is_qwen2 and QWEN2_AVAILABLE:
-            if mmproj_path is not None and os.path.exists(mmproj_path):
-                try:
-                    print(f"[GGUFModelManager] Qwen2.5-VL with mmproj: {mmproj_path}")
-                    chat_handler = Qwen25VLChatHandler(
-                        **_mmproj_kwargs_for_handler(Qwen25VLChatHandler, mmproj_path)
-                    )
-                    use_vision = True
-                except Exception as e:
-                    print(f"[GGUFModelManager] Warning: Failed to initialize Qwen2.5-VL chat handler: {e}")
-                    chat_handler = None
-                    use_vision = False
-            else:
-                print("[GGUFModelManager] Error: Qwen2.5-VL requires an existing mmproj file")
-                chat_handler = None
-                use_vision = False
-        elif is_qwen3 and QWEN3_AVAILABLE:
-            if mmproj_path is not None and os.path.exists(mmproj_path):
-                try:
-                    print(f"[GGUFModelManager] Qwen3-VL with mmproj: {mmproj_path}")
-                    chat_handler = Qwen3VLChatHandler(
-                        **_mmproj_kwargs_for_handler(Qwen3VLChatHandler, mmproj_path)
-                    )
-                    use_vision = True
-                except Exception as e:
-                    print(f"[GGUFModelManager] Warning: Failed to initialize Qwen3-VL chat handler: {e}")
-                    chat_handler = None
-                    use_vision = False
-            else:
-                print("[GGUFModelManager] Error: Qwen3-VL requires an existing mmproj file")
-                chat_handler = None
-                use_vision = False
-        elif is_qwen35 and QWEN35_AVAILABLE:
-            if mmproj_path is not None and os.path.exists(mmproj_path):
-                try:
-                    print(f"[GGUFModelManager] Qwen3.5/3.6 with mmproj: {mmproj_path}")
-                    chat_handler = Qwen35ChatHandler(
-                        **_mmproj_kwargs_for_handler(Qwen35ChatHandler, mmproj_path),
-                        enable_thinking=False,
-                        image_min_tokens=1024,
-                    )
-                    use_vision = True
-                except Exception as e:
-                    print(f"[GGUFModelManager] Warning: Failed to initialize Qwen3.5/3.6 chat handler: {e}")
-                    chat_handler = None
-                    use_vision = False
-            else:
-                print("[GGUFModelManager] Error: Qwen3.5/3.6 requires an existing mmproj file")
-                chat_handler = None
-                use_vision = False
-        else:
-            print("[GGUFModelManager] Using text-only mode")
-            chat_handler = None
-            use_vision = False
+        # Resolve the intended handler without constructing it. Handler construction
+        # may load the mmproj, so it must happen only after cache lookup and unload.
+        handler_cls, handler_kwargs, handler_label = self._resolve_chat_handler_spec(
+            mmproj_path=mmproj_path,
+            force_no_mmproj=force_no_mmproj,
+            is_qwen2=is_qwen2,
+            is_qwen3=is_qwen3,
+            is_qwen35=is_qwen35,
+        )
+        use_vision = handler_cls is not None
 
         new_sig = self._make_signature(
             model_path=model_path,
@@ -827,15 +822,49 @@ class GGUFModelManager:
             use_vision=use_vision,
         )
 
-        # If signature matches, reuse
-        if self.model is not None and self._signature == new_sig:
+        # A previous handler initialization may have failed and fallen back to a
+        # text-only model. Reuse that fallback for the same requested configuration.
+        reusable_signatures = {new_sig}
+        if use_vision:
+            reusable_signatures.add(
+                self._make_signature(
+                    model_path=model_path,
+                    mmproj_path=mmproj_path,
+                    n_ctx=n_ctx,
+                    n_gpu_layers=n_gpu_layers,
+                    use_vision=False,
+                )
+            )
+
+        # Reuse before constructing a handler so cached execution has no mmproj side effects.
+        if self.model is not None and self._signature in reusable_signatures:
             print(f"[GGUFModelManager] Using cached model: {model_path}")
             return self.model
 
-        # Otherwise, explicitly unload to avoid stale mmproj/handler state
+        # Unload before constructing the next handler to avoid overlapping old and
+        # new model/mmproj allocations during a configuration switch.
         if self.model is not None:
             print("[GGUFModelManager] Signature changed -> unloading previous model to avoid stale state")
             self.unload_model()
+
+        chat_handler = None
+        if handler_cls is not None:
+            try:
+                print(f"[GGUFModelManager] {handler_label} with mmproj: {mmproj_path}")
+                chat_handler = handler_cls(**handler_kwargs)
+            except Exception as e:
+                print(
+                    f"[GGUFModelManager] Warning: Failed to initialize "
+                    f"{handler_label} chat handler: {e}"
+                )
+                use_vision = False
+                new_sig = self._make_signature(
+                    model_path=model_path,
+                    mmproj_path=mmproj_path,
+                    n_ctx=n_ctx,
+                    n_gpu_layers=n_gpu_layers,
+                    use_vision=False,
+                )
 
         print(f"[GGUFModelManager] Loading model: {model_path}")
         print(f"[GGUFModelManager] n_ctx={n_ctx}, n_gpu_layers={n_gpu_layers}")
@@ -843,25 +872,29 @@ class GGUFModelManager:
         # Store handler on manager (used later to decide if images are supported)
         self.chat_handler = chat_handler
 
-        # Model loading
-        if use_vision and self.chat_handler is not None:
-            print("[GGUFModelManager] Loading with vision support")
-            self.model = Llama(
-                model_path=model_path,
-                chat_handler=self.chat_handler,
-                n_ctx=n_ctx,
-                n_gpu_layers=n_gpu_layers,
-                verbose=verbose,
-                logits_all=True,  # required by some vision chat handlers
-            )
-        else:
-            print("[GGUFModelManager] Loading in text-only mode")
-            self.model = Llama(
-                model_path=model_path,
-                n_ctx=n_ctx,
-                n_gpu_layers=n_gpu_layers,
-                verbose=verbose,
-            )
+        try:
+            # Model loading
+            if use_vision and self.chat_handler is not None:
+                print("[GGUFModelManager] Loading with vision support")
+                self.model = Llama(
+                    model_path=model_path,
+                    chat_handler=self.chat_handler,
+                    n_ctx=n_ctx,
+                    n_gpu_layers=n_gpu_layers,
+                    verbose=verbose,
+                    logits_all=True,  # required by some vision chat handlers
+                )
+            else:
+                print("[GGUFModelManager] Loading in text-only mode")
+                self.model = Llama(
+                    model_path=model_path,
+                    n_ctx=n_ctx,
+                    n_gpu_layers=n_gpu_layers,
+                    verbose=verbose,
+                )
+        except Exception:
+            self.unload_model()
+            raise
 
         self.current_model_path = model_path
         self.current_mmproj_path = self._normalize_path(mmproj_path)

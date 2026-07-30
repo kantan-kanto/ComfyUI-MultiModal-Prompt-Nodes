@@ -24,6 +24,13 @@ All notable changes to ComfyUI-MultiModal-Prompt-Nodes will be documented in thi
 
 - Added unit tests for language detection and resolution, prompt ordering, output validation, quoted-literal preservation, conditional correction, and correction failure handling
 
+- Improved local GGUF model reuse and switching to reduce unnecessary mmproj initialization and peak memory usage
+  - Resolves the intended vision handler configuration and checks the model cache before constructing a new handler
+  - Unloads the previous model and handler before initializing the replacement configuration
+  - Clears partial manager state after model-load failures while preserving the existing text-only fallback behavior
+
+- Added unit tests for cached model reuse, model/mmproj/context switching order, text-only operation, handler fallback, and load-failure cleanup
+
 
 ## [1.0.14] - 2026-06-16
 
