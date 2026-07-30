@@ -39,6 +39,7 @@ try:
         resolve_local_gguf_path,
         resolve_mmproj_path_for_model,
     )
+    from .api_key_utils import resolve_api_key_path
 except ImportError:
     from qwen_api_models import (
         QWEN_API_MODELS,
@@ -52,11 +53,12 @@ except ImportError:
         resolve_local_gguf_path,
         resolve_mmproj_path_for_model,
     )
+    from api_key_utils import resolve_api_key_path
 
 # for configuration
 dashscope.base_http_api_url = 'https://dashscope-intl.aliyuncs.com/api/v1'
 
-key_path = os.path.join(folder_paths.get_folder_paths("custom_nodes")[0], "ComfyUI-MultiModal-Prompt-Nodes", "api_key.txt")
+key_path = resolve_api_key_path(__file__)
 
 # Wan2.2 Video Generation System Prompts
 WAN_T2V_SYSTEM_PROMPT_ZH = '''

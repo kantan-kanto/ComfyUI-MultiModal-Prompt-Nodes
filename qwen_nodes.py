@@ -49,6 +49,7 @@ try:
         contains_han as _contains_han,
         contains_japanese as _contains_japanese,
     )
+    from .api_key_utils import resolve_api_key_path
 except ImportError:
     from qwen_api_models import (
         QWEN_API_MODELS,
@@ -66,10 +67,11 @@ except ImportError:
         contains_han as _contains_han,
         contains_japanese as _contains_japanese,
     )
+    from api_key_utils import resolve_api_key_path
 
 dashscope.base_http_api_url = 'https://dashscope-intl.aliyuncs.com/api/v1'
 
-key_path = os.path.join(folder_paths.get_folder_paths("custom_nodes")[0], "ComfyUI-MultiModal-Prompt-Nodes", "api_key.txt")
+key_path = resolve_api_key_path(__file__)
 
 IMAGE_SYSTEM_PROMPT_ZH = '''
 你是一位Prompt优化师，旨在将用户输入改写为优质Prompt，使其更完整、更具表现力，同时不改变原意。

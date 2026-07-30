@@ -31,6 +31,10 @@ All notable changes to ComfyUI-MultiModal-Prompt-Nodes will be documented in thi
 
 - Added unit tests for cached model reuse, model/mmproj/context switching order, text-only operation, handler fallback, and load-failure cleanup
 
+- Fixed API key discovery for renamed installations and additional custom-node paths
+  - Resolves `api_key.txt` relative to the module's actual installation directory instead of assuming the first registered `custom_nodes` path and a fixed repository name
+  - Shares the same path-resolution behavior across Qwen and Wan API nodes
+
 
 ## [1.0.14] - 2026-06-16
 
