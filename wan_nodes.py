@@ -44,6 +44,7 @@ try:
         resolve_output_language,
     )
     from .api_key_utils import resolve_api_key_path
+    from .api_retry_utils import api_error_from_response, call_with_retry
 except ImportError:
     from qwen_api_models import (
         QWEN_API_MODELS,
@@ -62,6 +63,7 @@ except ImportError:
         resolve_output_language,
     )
     from api_key_utils import resolve_api_key_path
+    from api_retry_utils import api_error_from_response, call_with_retry
 
 # for configuration
 dashscope.base_http_api_url = 'https://dashscope-intl.aliyuncs.com/api/v1'
@@ -274,7 +276,7 @@ def api_with_image(
     if response.status_code == 200:
         return response.output.choices[0].message.content[0]['text']
     else:
-        raise Exception(f'Failed to post: {response}')
+        raise api_error_from_response(response, "Wan I2V API request")
 
 def api(
     prompt,
@@ -318,7 +320,7 @@ def api(
     if response.status_code == 200:
         return response.output.choices[0].message.content
     else:
-        raise Exception(f'Failed to post: {response}')
+        raise api_error_from_response(response, "Wan T2V API request")
 
 def polish_prompt_wan(api_key, prompt, task_type="t2v", model="qwen3.7-plus", max_retries=10, image=None, save_tokens=True, target_language="auto"):
     """
@@ -329,59 +331,68 @@ def polish_prompt_wan(api_key, prompt, task_type="t2v", model="qwen3.7-plus", ma
         prompt: Original prompt
         task_type: "t2v" for text-to-video or "i2v" for image-to-video
         model: Qwen model to use
-        max_retries: Maximum retry attempts
+        max_retries: Maximum total API attempts for transient failures
         image: PIL Image object (required for I2V)
         save_tokens: Whether to compress image for token saving
     """
     detected_language = detect_input_language(prompt)
     language = resolve_output_language(target_language, detected_language)
-    retries = 0
-    
-    while retries < max_retries:
-        try:
-            if task_type == "i2v" and image is not None:
-                # Use vision model for I2V
-                result = api_with_image(
-                    prompt,
-                    image,
-                    model=model,
-                    task_type=task_type,
-                    save_tokens=save_tokens,
-                    api_key=api_key,
-                    language=language,
-                )
-            else:
-                # Use text model for T2V
-                result = api(
-                    prompt,
-                    model=model,
-                    task_type=task_type,
-                    api_key=api_key,
-                    language=language,
-                )
-            
-            polished_prompt = result.strip().replace("\n", " ")
 
-            if language == "zh" and not contains_cjk(polished_prompt):
-                print("[Warning] Output language mismatch (expected zh), converting output to simplified Chinese in a second pass")
-                protected_text, placeholders = protect_quoted_text(polished_prompt, "WTXT")
-                translated = translate_wan_output_to_zh_api(
-                    api_key=api_key,
-                    text=protected_text,
-                    model=model,
-                    task_type=task_type,
-                    image=image,
-                    save_tokens=save_tokens,
-                )
-                return restore_quoted_text(translated.strip().replace("\n", " "), placeholders)
+    if task_type == "i2v" and image is not None:
+        operation = lambda: api_with_image(
+            prompt,
+            image,
+            model=model,
+            task_type=task_type,
+            save_tokens=save_tokens,
+            api_key=api_key,
+            language=language,
+        )
+        operation_name = "Wan I2V prompt generation"
+    else:
+        operation = lambda: api(
+            prompt,
+            model=model,
+            task_type=task_type,
+            api_key=api_key,
+            language=language,
+        )
+        operation_name = "Wan T2V prompt generation"
 
-            return polished_prompt
-        except Exception as e:
-            error = e
-            retries += 1
-            print(f"[Warning] Error during API call (attempt {retries}/{max_retries}): {e}")
-    
-    raise EnvironmentError(f"Error during API call: {error}")
+    result = call_with_retry(
+        operation,
+        max_attempts=max_retries,
+        operation_name=operation_name,
+    )
+    if not isinstance(result, str):
+        raise ValueError("Wan API returned an invalid response format")
+    polished_prompt = result.strip().replace("\n", " ")
+
+    if language == "zh" and not contains_cjk(polished_prompt):
+        print("[Warning] Output language mismatch (expected zh), converting output to simplified Chinese in a second pass")
+        protected_text, placeholders = protect_quoted_text(polished_prompt, "WTXT")
+        translated = call_with_retry(
+            lambda: translate_wan_output_to_zh_api(
+                api_key=api_key,
+                text=protected_text,
+                model=model,
+                task_type=task_type,
+                image=image,
+                save_tokens=save_tokens,
+            ),
+            max_attempts=max_retries,
+            operation_name="Wan language correction",
+        )
+        if not isinstance(translated, str):
+            raise ValueError(
+                "Wan language correction returned an invalid response format"
+            )
+        return restore_quoted_text(
+            translated.strip().replace("\n", " "),
+            placeholders,
+        )
+
+    return polished_prompt
 
 class WanVideoPromptGenerator:
     @classmethod
@@ -425,8 +436,8 @@ class WanVideoPromptGenerator:
                     "tooltip": "mmproj file (required for Local model, select manually or use auto-detect)"
                 }),
                 "max_retries": ("INT", {
-                    "default": 3, "min": 1, "max": 10000, "step": 1,
-                    "tooltip": "Maximum number of retries when an API call fails"
+                    "default": 3, "min": 1, "max": 10, "step": 1,
+                    "tooltip": "Maximum total API attempts for transient failures"
                 }),
                 "device": (["CPU", "GPU"], {
                     "default": "CPU",

@@ -53,6 +53,7 @@ try:
         resolve_output_language,
     )
     from .api_key_utils import resolve_api_key_path
+    from .api_retry_utils import api_error_from_response, call_with_retry
 except ImportError:
     from qwen_api_models import (
         QWEN_API_MODELS,
@@ -74,6 +75,7 @@ except ImportError:
         resolve_output_language,
     )
     from api_key_utils import resolve_api_key_path
+    from api_retry_utils import api_error_from_response, call_with_retry
 
 dashscope.base_http_api_url = 'https://dashscope-intl.aliyuncs.com/api/v1'
 
@@ -349,11 +351,9 @@ def api_edit(prompt, img_list, model="qwen3.7-plus", save_tokens=True, api_key=N
     if response.status_code == 200:
         return response.output.choices[0].message.content[0]['text']
     else:
-        raise Exception(f'Failed to post: {response}')
+        raise api_error_from_response(response, "Qwen-Image-Edit API request")
 
 def polish_prompt_edit(api_key, prompt, img, model="qwen3.7-plus", max_retries=10, save_tokens=True, target_language="auto"):
-    retries = 0
-    
     detected_language = detect_input_language(prompt)
     lang = resolve_output_language(target_language, detected_language)
     print(
@@ -371,36 +371,55 @@ def polish_prompt_edit(api_key, prompt, img, model="qwen3.7-plus", max_retries=1
         prompt = f"[Please output in English] {prompt}"
     
     prompt_text = f"{system_prompt}\n\nUser Input: {prompt}\n\nRewritten Prompt:"
-    
-    while retries < max_retries:
-        try:
-            result = api_edit(prompt_text, img, model=model, save_tokens=save_tokens, api_key=api_key)
-            
-            if isinstance(result, str):
-                result = result.replace('```json', '').replace('```', '')
-                result = json.loads(result)
-            else:
-                result = json.loads(result)
-                
-            polished_prompt = result['Rewritten'].strip().replace("\n", " ")
 
-            if lang == "zh" and not is_acceptable_zh_output(polished_prompt):
-                print("[Warning] Output language mismatch (expected simplified Chinese), converting output to simplified Chinese in a second pass")
-                protected_text, placeholders = protect_quoted_text(polished_prompt, "QTXT")
-                translated = api(
-                    build_force_translate_to_zh_prompt(protected_text, "Qwen-Image-Edit"),
-                    model=model,
-                    api_key=api_key,
-                )
-                polished_prompt = restore_quoted_text(translated.strip().replace("\n", " "), placeholders)
+    result = call_with_retry(
+        lambda: api_edit(
+            prompt_text,
+            img,
+            model=model,
+            save_tokens=save_tokens,
+            api_key=api_key,
+        ),
+        max_attempts=max_retries,
+        operation_name="Qwen-Image-Edit prompt generation",
+    )
 
-            return polished_prompt
-        except Exception as e:
-            error = e
-            retries += 1
-            print(f"[Warning] Error during API call (attempt {retries}/{max_retries}): {e}")
-            
-    raise EnvironmentError(f"Error during API call: {error}")
+    try:
+        if not isinstance(result, str):
+            raise TypeError("response content is not text")
+        parsed = json.loads(
+            result.replace('```json', '').replace('```', '')
+        )
+        rewritten = parsed["Rewritten"]
+        if not isinstance(rewritten, str):
+            raise TypeError("Rewritten is not text")
+        polished_prompt = rewritten.strip().replace("\n", " ")
+    except (json.JSONDecodeError, KeyError, TypeError) as error:
+        raise ValueError(
+            "Qwen-Image-Edit returned an invalid response format"
+        ) from error
+
+    if lang == "zh" and not is_acceptable_zh_output(polished_prompt):
+        print("[Warning] Output language mismatch (expected simplified Chinese), converting output to simplified Chinese in a second pass")
+        protected_text, placeholders = protect_quoted_text(polished_prompt, "QTXT")
+        translated = call_with_retry(
+            lambda: api(
+                build_force_translate_to_zh_prompt(
+                    protected_text,
+                    "Qwen-Image-Edit",
+                ),
+                model=model,
+                api_key=api_key,
+            ),
+            max_attempts=max_retries,
+            operation_name="Qwen-Image-Edit language correction",
+        )
+        polished_prompt = restore_quoted_text(
+            translated.strip().replace("\n", " "),
+            placeholders,
+        )
+
+    return polished_prompt
 
 def api(prompt, model, api_key=None, kwargs={}):
     if not api_key:
@@ -427,11 +446,9 @@ def api(prompt, model, api_key=None, kwargs={}):
     if response.status_code == 200:
         return response.output.choices[0].message.content
     else:
-        raise Exception(f'Failed to post: {response}')
+        raise api_error_from_response(response, "Qwen-Image API request")
 
 def polish_prompt(api_key, prompt, model="qwen3.7-plus", max_retries=10, target_language="auto"):
-    retries = 0
-    
     detected_language = detect_input_language(prompt)
     lang = resolve_output_language(target_language, detected_language)
     print(
@@ -449,29 +466,37 @@ def polish_prompt(api_key, prompt, model="qwen3.7-plus", max_retries=10, target_
     magic_prompt = "超清，4K，电影级构图" if lang == 'zh' else "Ultra HD, 4K, cinematic composition"
     
     prompt_text = f"{system_prompt}\n\nUser Input: {prompt}\n\nRewritten Prompt:"
-    
-    while retries < max_retries:
-        try:
-            result = api(prompt_text, model=model, api_key=api_key)
-            polished_prompt = result.strip().replace("\n", " ")
 
-            if lang == "zh" and not is_acceptable_zh_output(polished_prompt):
-                print("[Warning] Output language mismatch (expected simplified Chinese), converting output to simplified Chinese in a second pass")
-                protected_text, placeholders = protect_quoted_text(polished_prompt, "QTXT")
-                translated = api(
-                    build_force_translate_to_zh_prompt(protected_text, "Qwen-Image"),
-                    model=model,
-                    api_key=api_key,
-                )
-                polished_prompt = restore_quoted_text(translated.strip().replace("\n", " "), placeholders)
+    result = call_with_retry(
+        lambda: api(prompt_text, model=model, api_key=api_key),
+        max_attempts=max_retries,
+        operation_name="Qwen-Image prompt generation",
+    )
+    if not isinstance(result, str):
+        raise ValueError("Qwen-Image returned an invalid response format")
+    polished_prompt = result.strip().replace("\n", " ")
 
-            return append_prompt_suffix(polished_prompt, magic_prompt, lang)
-        except Exception as e:
-            error = e
-            retries += 1
-            print(f"[Warning] Error during API call (attempt {retries}/{max_retries}): {e}")
-    
-    raise EnvironmentError(f"Error during API call: {error}")
+    if lang == "zh" and not is_acceptable_zh_output(polished_prompt):
+        print("[Warning] Output language mismatch (expected simplified Chinese), converting output to simplified Chinese in a second pass")
+        protected_text, placeholders = protect_quoted_text(polished_prompt, "QTXT")
+        translated = call_with_retry(
+            lambda: api(
+                build_force_translate_to_zh_prompt(
+                    protected_text,
+                    "Qwen-Image",
+                ),
+                model=model,
+                api_key=api_key,
+            ),
+            max_attempts=max_retries,
+            operation_name="Qwen-Image language correction",
+        )
+        polished_prompt = restore_quoted_text(
+            translated.strip().replace("\n", " "),
+            placeholders,
+        )
+
+    return append_prompt_suffix(polished_prompt, magic_prompt, lang)
 
 class QwenImageEditPromptGenerator:
     @classmethod
@@ -515,8 +540,8 @@ class QwenImageEditPromptGenerator:
                     "tooltip": "mmproj file (required for Local model only, select manually or use auto-detect)"
                 }),
                 "max_retries": ("INT",{
-                    "default": 3, "min": 1, "max": 10000, "step": 1,
-                    "tooltip": "Maximum number of retries when an API call fails."
+                    "default": 3, "min": 1, "max": 10, "step": 1,
+                    "tooltip": "Maximum total API attempts for transient failures."
                 }),
                 "device": (["CPU", "GPU"], {
                     "default": "CPU",

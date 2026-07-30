@@ -45,6 +45,13 @@ All notable changes to ComfyUI-MultiModal-Prompt-Nodes will be documented in thi
   - Passes the resolved language directly through Wan T2V/I2V API calls and Chinese correction passes instead of re-detecting modified prompts
   - Preserves direct-call compatibility by defaulting Wan's low-level T2V/I2V API helpers to shared automatic language detection
 
+- Improved cloud API retry behavior for Qwen and Wan prompt rewriting
+  - Retries only transient connection failures and HTTP 408, 425, 429, 500, 502, 503, and 504 responses
+  - Fails immediately for authentication, request-validation, response-parsing, and other non-transient errors
+  - Adds interruptible exponential backoff with jitter and `Retry-After` support
+  - Retries each API request independently so a correction failure does not repeat a successful enhancement request
+  - Caps the existing `max_retries` input at 10 total attempts per API operation and reports sanitized error metadata without response bodies
+
 
 ## [1.0.14] - 2026-06-16
 

@@ -74,6 +74,40 @@ class WanCloudLanguageRoutingTests(unittest.TestCase):
         self.assertEqual(result, "少女缓慢地看向镜头")
         self.assertEqual(calls[0]["language"], "zh")
 
+    def test_correction_failure_does_not_repeat_successful_enhancement(self):
+        enhancement_calls = 0
+        correction_calls = 0
+
+        def fake_api(prompt, **kwargs):
+            nonlocal enhancement_calls
+            enhancement_calls += 1
+            return "A girl slowly looks at the camera"
+
+        def fake_correction(*args, **kwargs):
+            nonlocal correction_calls
+            correction_calls += 1
+            raise ValueError("invalid correction response")
+
+        with (
+            mock.patch.object(wan_nodes, "api", side_effect=fake_api),
+            mock.patch.object(
+                wan_nodes,
+                "translate_wan_output_to_zh_api",
+                side_effect=fake_correction,
+            ),
+        ):
+            with self.assertRaises(ValueError):
+                wan_nodes.polish_prompt_wan(
+                    "key",
+                    "少女がゆっくりカメラを見る",
+                    task_type="t2v",
+                    max_retries=3,
+                    target_language="zh",
+                )
+
+        self.assertEqual(enhancement_calls, 1)
+        self.assertEqual(correction_calls, 1)
+
     def test_kana_only_auto_routes_i2v_to_chinese(self):
         calls = []
 
