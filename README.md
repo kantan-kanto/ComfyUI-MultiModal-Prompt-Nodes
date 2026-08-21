@@ -4,7 +4,7 @@
 **License:** GPL-3.0
 
 Multimodal prompt generator nodes for ComfyUI, designed to generate prompts for **Qwen-Image-Edit** and **Wan2.2**.  
-Supports **local LLM / local GGUF models** (Qwen2.5-VL, Qwen3-VL, Qwen3.5 and Qwen3.6) and **Qwen API** for image and video prompt generation and enhancement.
+Supports **local LLM / local GGUF models** (Qwen2.5-VL, Qwen3-VL, Qwen3.5, Qwen3.6 and Qwen3.8) and **Qwen API** for image and video prompt generation and enhancement.
 
 ---
 
@@ -66,7 +66,7 @@ When `target_language` is set to `auto`, Japanese and Chinese input produces Sim
   - `concise`: Minimal keywords, focused on core elements
   - `creative`: Artistic interpretation with unique perspectives
 - **Multi-image input**: Support batch image input via ComfyUI's batch nodes (e.g., Images Batch Multiple)
-- **Local GGUF support**: Run Qwen2.5-VL, Qwen3-VL, Qwen3.5 and Qwen3.6 models locally
+- **Local GGUF support**: Run Qwen2.5-VL, Qwen3-VL, Qwen3.5, Qwen3.6 and Qwen3.8 models locally
 - **Auto-detect mmproj**: Automatic detection or manual selection
 
 ### 2. Qwen Image Edit Prompt Generator
@@ -128,14 +128,14 @@ operating system, Python version, GPU driver, and backend.
 
 **Recommended choice:**
 
-- **Qwen3-VL or Qwen3.5 / Qwen3.6 local models:** use a recent
+- **Qwen3-VL or Qwen3.5 / Qwen3.6 / Qwen3.8 local models:** use a recent
   [JamePeng llama-cpp-python fork](https://github.com/JamePeng/llama-cpp-python)
   build that matches your OS, Python version, and acceleration backend.
 - **Qwen2.5-VL only:** the official PyPI package can be used as a fallback.
 
 Based on the author's test environment:
 
-| Version | Qwen2.5-VL | Qwen3-VL | Qwen3.5/3.6 | 
+| Version | Qwen2.5-VL | Qwen3-VL | Qwen3.5≥ | 
 |---------|------------|----------|---------|
 | 0.3.16 (official) | ✅ | ❌ | ❌ |
 | 0.3.21+ (JamePeng fork) | ✅ | ✅ | ❌ |
@@ -145,7 +145,7 @@ Based on the author's test environment:
 may differ depending on your hardware, drivers, Python environment, and the
 exact wheel or build options used.
 
-**Recommended installation for Qwen3-VL / Qwen3.5 / Qwen3.6:**
+**Recommended installation for Qwen3-VL / Qwen3.5 / Qwen3.6 / Qwen3.8:**
 
 Follow the build and installation instructions in the JamePeng fork:
 https://github.com/JamePeng/llama-cpp-python
@@ -321,8 +321,8 @@ Cloud API calls retry only transient connection failures and HTTP 408, 425, 429,
 - ✅ Qwen3-VL(4B/8B): Full vision support with JamePeng fork
 - ✅ Requires matching mmproj file
 
-### Qwen3.5/3.6 (Separate mmproj)
-- ✅ Qwen3.5/3.6(9B/27B/35B-A3B): Full vision support with JamePeng fork
+### Qwen3.5/3.6/3.8 (Separate mmproj)
+- ✅ Qwen3.5/3.6/3.8(9B/27B/35B-A3B): Full vision support with JamePeng fork
 - ✅ Requires matching mmproj file
 
 ### Model Sources

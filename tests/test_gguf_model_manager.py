@@ -83,6 +83,74 @@ class GGUFModelManagerTests(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
+    def test_qwen38_filename_detection_does_not_match_qwen3_8b(self):
+        manager = vision_llm_node.GGUFModelManager()
+
+        self.assertTrue(manager._infer_is_qwen35("Qwen3.8-27B-Q4_K_M.gguf"))
+        self.assertTrue(manager._infer_is_qwen35("qwen38-27b-q8_0.gguf"))
+        self.assertFalse(manager._infer_is_qwen35("Qwen3-8B-Q4_K_M.gguf"))
+
+    def test_qwen38_uses_qwen35_handler_with_existing_non_thinking_defaults(self):
+        events = self.events
+
+        class FakeQwen35Handler:
+            def __init__(self, mmproj_path, enable_thinking, image_min_tokens):
+                events.append(
+                    (
+                        "qwen35_handler",
+                        mmproj_path,
+                        enable_thinking,
+                        image_min_tokens,
+                    )
+                )
+
+        with (
+            mock.patch.object(vision_llm_node, "QWEN35_AVAILABLE", True),
+            mock.patch.object(vision_llm_node, "Qwen35ChatHandler", FakeQwen35Handler),
+        ):
+            model = vision_llm_node.GGUFModelManager().load_model(
+                "Qwen3.8-27B-Q4_K_M.gguf",
+                "mmproj-Qwen3.8-27B-BF16.gguf",
+            )
+
+        self.assertEqual(
+            self.events[0],
+            (
+                "qwen35_handler",
+                "mmproj-Qwen3.8-27B-BF16.gguf",
+                False,
+                1024,
+            ),
+        )
+        self.assertIn("chat_handler", model.kwargs)
+
+    def test_qwen38_auto_detects_family_prefixed_mmproj(self):
+        manager = vision_llm_node.GGUFModelManager()
+
+        with mock.patch.object(
+            vision_llm_node.os,
+            "listdir",
+            return_value=["mmproj-Qwen3.8-27B-BF16.gguf"],
+        ):
+            mmproj_path = manager._auto_detect_mmproj(
+                "models/Qwen3.8-27B-Q4_K_M.gguf"
+            )
+
+        self.assertEqual(
+            vision_llm_node.os.path.basename(mmproj_path),
+            "mmproj-Qwen3.8-27B-BF16.gguf",
+        )
+
+    def test_qwen38_missing_mmproj_has_family_specific_error(self):
+        manager = vision_llm_node.GGUFModelManager()
+
+        with mock.patch.object(manager, "_auto_detect_mmproj", return_value=None):
+            with self.assertRaisesRegex(
+                ValueError,
+                r"Qwen3\.5/3\.6/3\.8 requires mmproj file",
+            ):
+                manager.load_model("Qwen3.8-27B-Q4_K_M.gguf")
+
     def test_same_signature_reuses_model_without_constructing_handler(self):
         manager = vision_llm_node.GGUFModelManager()
 
