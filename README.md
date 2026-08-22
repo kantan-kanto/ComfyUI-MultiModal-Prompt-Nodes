@@ -1,6 +1,6 @@
 # ComfyUI-MultiModal-Prompt-Nodes
 
-**Version:** 1.0.15
+**Version:** 1.0.16
 **License:** GPL-3.0
 
 Multimodal prompt generator nodes for ComfyUI, designed to generate prompts for **Qwen-Image-Edit** and **Wan2.2**.  
@@ -13,9 +13,9 @@ Supports **local LLM / local GGUF models** (Qwen2.5-VL, Qwen3-VL, Qwen3.5, Qwen3
 
 The following notes are intended for existing users upgrading from older releases.
 
-### v1.0.15 language and reliability changes
+### v1.0.16 Qwen3.8 support
 
-Automatic language routing is now consistent across local, Qwen cloud, and Wan cloud workflows. Japanese and Chinese input resolve to Simplified Chinese in `auto` mode, while explicit `en` and `zh` selections remain authoritative. Cloud API retries now apply only to transient failures, and local GGUF model switching avoids unnecessary mmproj handler initialization.
+Local GGUF support now includes Qwen3.8 models, with vision handler routing and mmproj auto-detection. Cloud API support now includes Qwen3.8 Max and the latest Qwen3.7 models, with model-aware DashScope endpoint routing, vision-mode filtering, and structured Qwen Image-Edit output.
 
 ### Qwen API model list updated for Qwen3.8 and Qwen3.7 Flash
 Cloud API model selection now includes `qwen3.8-max`, `qwen3.8-2.4t-a95b`,
@@ -25,6 +25,10 @@ Cloud API model selection now includes `qwen3.8-max`, `qwen3.8-2.4t-a95b`,
 Models retired on May 13, 2026 have been removed. `qwen-vl-max`,
 `qwen-vl-plus`, and `qwen-turbo` remain selectable with notices for their
 scheduled October 10, 2026 retirement. `qwen-plus` and `qwen-max` remain active.
+
+### v1.0.15 language and reliability changes
+
+Automatic language routing is now consistent across local, Qwen cloud, and Wan cloud workflows. Japanese and Chinese input resolve to Simplified Chinese in `auto` mode, while explicit `en` and `zh` selections remain authoritative. Cloud API retries now apply only to transient failures, and local GGUF model switching avoids unnecessary mmproj handler initialization.
 
 ### Expanded search paths for local Qwen-family GGUF models
 In addition to `models/LLM`, this release now searches `models/text_encoders` and its subdirectories for GGUF files. Because this changes how model paths are handled internally, you may need to reselect your models the first time you run the node after updating.
@@ -532,10 +536,10 @@ Areas needing help:
 
 See [CHANGELOG.md](CHANGELOG.md) for detailed version history.
 
-### Current Version: 1.0.15
-- Unified Japanese, Chinese, and English language routing across local and cloud prompt rewriting
-- Added output-language validation with a conditional text-only correction pass
-- Improved local GGUF model reuse and switching to reduce unnecessary mmproj initialization and peak memory usage
-- Fixed API key discovery for renamed installations and additional custom-node directories
-- Improved Qwen and Wan cloud retries with transient-error classification, interruptible backoff, and safe DashScope error handling
-- Fixed language-appropriate quality suffix punctuation for Qwen-Image prompts
+### Current Version: 1.0.16
+- Added local Qwen3.8 GGUF model detection, vision handler routing, and mmproj auto-detection
+- Added Qwen3.8 Max, Qwen3.8 2.4T-A95B, Qwen3.7 Flash, and updated Qwen3.7 Max API support
+- Added model-aware DashScope text and multimodal endpoint routing
+- Synchronized Qwen Image-Edit and Wan Image-to-Video model filtering with vision capabilities
+- Added structured JSON output handling for Qwen Image-Edit prompt rewriting
+- Updated retired and scheduled-for-retirement API model availability

@@ -5,6 +5,9 @@ All notable changes to ComfyUI-MultiModal-Prompt-Nodes will be documented in thi
 
 ## [Unreleased]
 
+
+## [1.0.16] - 2026-08-22
+
 - Added support for Qwen3.8 local GGUF models
   - Added Qwen3.8 filename detection (`qwen38` / `qwen3.8`) without confusing Qwen3-8B model names
   - Routed Qwen3.8 vision models through the existing `Qwen35ChatHandler` path
