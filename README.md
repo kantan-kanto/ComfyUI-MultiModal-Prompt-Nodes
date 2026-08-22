@@ -17,13 +17,14 @@ The following notes are intended for existing users upgrading from older release
 
 Automatic language routing is now consistent across local, Qwen cloud, and Wan cloud workflows. Japanese and Chinese input resolve to Simplified Chinese in `auto` mode, while explicit `en` and `zh` selections remain authoritative. Cloud API retries now apply only to transient failures, and local GGUF model switching avoids unnecessary mmproj handler initialization.
 
-### Qwen API model list updated for Qwen3.6 and Qwen3.7
-Cloud API model selection now includes newer Qwen3.6 and Qwen3.7 models, including `qwen3.7-plus`, `qwen3.7-max`, `qwen3.6-plus`, and `qwen3.6-flash`.
-`qwen3.7-plus` is used as the default API model and is available for vision input workflows. `qwen3.7-max` is available for text-only API workflows.
-Older API models remain selectable for existing workflow compatibility, with deprecation notices such as:
-- `deprecated: announced offline since 2026-05-13` for models already announced as offline.
-- `deprecated: offline scheduled 2026-07-13` for models announced for the July 13, 2026 offline window.
-- `deprecated: legacy` notices for legacy models kept for compatibility.
+### Qwen API model list updated for Qwen3.8 and Qwen3.7 Flash
+Cloud API model selection now includes `qwen3.8-max`, `qwen3.8-2.4t-a95b`,
+`qwen3.7-flash`, `qwen3.7-flash-2026-07-15`, and the vision-capable
+`qwen3.7-max-2026-06-08` snapshot. `qwen3.7-plus` remains the default API model.
+
+Models retired on May 13, 2026 have been removed. `qwen-vl-max`,
+`qwen-vl-plus`, and `qwen-turbo` remain selectable with notices for their
+scheduled October 10, 2026 retirement. `qwen-plus` and `qwen-max` remain active.
 
 ### Expanded search paths for local Qwen-family GGUF models
 In addition to `models/LLM`, this release now searches `models/text_encoders` and its subdirectories for GGUF files. Because this changes how model paths are handled internally, you may need to reselect your models the first time you run the node after updating.
@@ -237,7 +238,7 @@ The installation folder may be renamed, and installations under additional regis
   - A language mismatch triggers one text-only correction pass while preserving quoted source text
 - `llm_model`: Model selection
   - `Local: xxx`: Local GGUF models (auto-detected)
-  - API models: qwen3.7-plus, qwen3.7-max, qwen3.6-plus, qwen3.6-flash, etc.
+  - API models: qwen3.8-max, qwen3.8-2.4t-a95b, qwen3.7-plus, qwen3.7-flash, etc.
 - `mmproj`: mmproj file (required for local models)
   - `(Auto-detect)`: Automatic detection
   - `(Not required)`: For API models or text-only mode 
@@ -271,7 +272,7 @@ The installation folder may be renamed, and installations under additional regis
   - A language mismatch triggers one text-only correction pass while preserving quoted source text
 - `llm_model`: Model selection
   - `Local: xxx`: Local GGUF models
-  - API models: qwen3.7-plus, qwen3.7-max, qwen3.6-plus, qwen3.6-flash, etc.
+  - API models: qwen3.8-max, qwen3.8-2.4t-a95b, qwen3.7-plus, qwen3.7-flash, etc.
 - `mmproj`: mmproj selection (same as other nodes)
 - `max_retries`: Maximum total attempts per cloud API operation (default: 3, maximum: 10)
 - `device`: CPU/GPU for local models
@@ -291,7 +292,7 @@ Cloud API calls retry only transient connection failures and HTTP 408, 425, 429,
 **Important notes:**
 - **Use Chinese prompts** (`target_language: zh`) for best results
 - Supports up to 600+ Chinese characters (2048 tokens)
-- For I2V tasks, use `qwen3.7-plus`, Qwen3.6, or `qwen-vl-*` models
+- For I2V tasks, use `qwen3.8-max`, `qwen3.7-plus`, `qwen3.7-flash`, Qwen3.6, or `qwen-vl-*` models
 
 **Example T2V workflow:**
 1. Enter prompt: "A cat looking out from a windowsill"
@@ -305,7 +306,7 @@ Cloud API calls retry only transient connection failures and HTTP 408, 425, 429,
 2. Enter motion description: "The camera slowly pushes in"
 3. Set `task_type`: Image-to-Video
 4. Set `target_language`: zh
-5. Ensure model supports vision (`qwen3.7-plus`, Qwen3.6, or qwen-vl-*)
+5. Ensure model supports vision (`qwen3.8-max`, Qwen3.7 Plus/Flash, Qwen3.6, or qwen-vl-*)
 6. Run to get I2V prompt
 
 ---

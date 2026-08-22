@@ -167,7 +167,7 @@ class WanCloudLanguageRoutingTests(unittest.TestCase):
             captured.update(kwargs)
             return response
 
-        model = next(iter(wan_nodes.QWEN_API_MODEL_IDS))
+        model = "qwen3.7-max"
         with mock.patch.object(
             wan_nodes.dashscope.Generation,
             "call",
@@ -203,7 +203,7 @@ class WanCloudLanguageRoutingTests(unittest.TestCase):
             captured.update(kwargs)
             return response
 
-        model = next(iter(wan_nodes.QWEN_API_MODEL_IDS))
+        model = "qwen3.7-max"
         with mock.patch.object(
             wan_nodes.dashscope.Generation,
             "call",
@@ -240,7 +240,7 @@ class WanCloudLanguageRoutingTests(unittest.TestCase):
             captured.update(kwargs)
             return response
 
-        model = next(iter(wan_nodes.QWEN_API_VISION_MODEL_IDS))
+        model = "qwen3.8-max"
         with mock.patch.object(
             wan_nodes.dashscope.MultiModalConversation,
             "call",
@@ -279,7 +279,7 @@ class WanCloudLanguageRoutingTests(unittest.TestCase):
             captured.update(kwargs)
             return response
 
-        model = next(iter(wan_nodes.QWEN_API_VISION_MODEL_IDS))
+        model = "qwen3.8-max"
         with mock.patch.object(
             wan_nodes.dashscope.MultiModalConversation,
             "call",

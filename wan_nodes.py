@@ -33,6 +33,7 @@ try:
         QWEN_API_VISION_MODEL_IDS,
         normalize_api_model_name,
     )
+    from .qwen_api_utils import call_qwen_api, extract_qwen_api_response_text
     from .local_gguf_utils import (
         discover_local_gguf_models,
         discover_local_mmproj_files,
@@ -52,6 +53,7 @@ except ImportError:
         QWEN_API_VISION_MODEL_IDS,
         normalize_api_model_name,
     )
+    from qwen_api_utils import call_qwen_api, extract_qwen_api_response_text
     from local_gguf_utils import (
         discover_local_gguf_models,
         discover_local_mmproj_files,
@@ -265,16 +267,17 @@ def api_with_image(
     
     response_format = kwargs.get('response_format', None)
     
-    response = dashscope.MultiModalConversation.call(
+    response = call_qwen_api(
+        dashscope,
         api_key=api_key,
         model=model,
         messages=messages,
-        result_format='message',
         response_format=response_format,
+        force_multimodal=True,
     )
     
     if response.status_code == 200:
-        return response.output.choices[0].message.content[0]['text']
+        return extract_qwen_api_response_text(response)
     else:
         raise api_error_from_response(response, "Wan I2V API request")
 
@@ -309,16 +312,16 @@ def api(
     
     response_format = kwargs.get('response_format', None)
     
-    response = dashscope.Generation.call(
+    response = call_qwen_api(
+        dashscope,
         api_key=api_key,
         model=model,
         messages=messages,
-        result_format='message',
         response_format=response_format,
     )
     
     if response.status_code == 200:
-        return response.output.choices[0].message.content
+        return extract_qwen_api_response_text(response)
     else:
         raise api_error_from_response(response, "Wan T2V API request")
 
@@ -429,7 +432,7 @@ class WanVideoPromptGenerator:
                 }),
                 "llm_model": (all_models, {
                     "default": all_models[0] if all_models[0] != "(No models found)" else all_models[0],
-                    "tooltip": 'Select "Local: xxx" for local models. Use qwen3.7-plus, Qwen3.6, or qwen-vl-* for I2V with API.'
+                    "tooltip": 'Select "Local: xxx" for local models. Use qwen3.8-max, Qwen3.7 Plus/Flash, Qwen3.6, or qwen-vl-* for I2V with API.'
                 }),
                 "mmproj": (mmproj_options, {
                     "default": mmproj_options[0],
@@ -568,7 +571,8 @@ class WanVideoPromptGenerator:
                 if api_model_id not in QWEN_API_VISION_MODEL_IDS:
                     message = (
                         f'"{api_model_id}" is text-only and cannot be used for Image-to-Video tasks. '
-                        "Please select a vision-capable model such as qwen3.7-plus, a Qwen3.6 model, or a qwen-vl-* model."
+                        "Please select a vision-capable model such as qwen3.8-max, "
+                        "a Qwen3.7 Plus/Flash model, a Qwen3.6 model, or a qwen-vl-* model."
                     )
                     print(f"[Wan2.2 Prompt Rewriter] Execution blocked: {message}")
                     return (ExecutionBlocker(message),)

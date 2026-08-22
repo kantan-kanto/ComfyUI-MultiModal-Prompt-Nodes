@@ -39,6 +39,7 @@ try:
         QWEN_API_VISION_MODEL_IDS,
         normalize_api_model_name,
     )
+    from .qwen_api_utils import call_qwen_api, extract_qwen_api_response_text
     from .local_gguf_utils import (
         discover_local_gguf_models,
         discover_local_mmproj_files,
@@ -61,6 +62,7 @@ except ImportError:
         QWEN_API_VISION_MODEL_IDS,
         normalize_api_model_name,
     )
+    from qwen_api_utils import call_qwen_api, extract_qwen_api_response_text
     from local_gguf_utils import (
         discover_local_gguf_models,
         discover_local_mmproj_files,
@@ -338,18 +340,19 @@ def api_edit(prompt, img_list, model="qwen3.7-plus", save_tokens=True, api_key=N
     else:
         messages[1]["content"].append({"text": prompt})
     
-    response_format = kwargs.get('response_format', None)
+    response_format = kwargs.get('response_format', {"type": "json_object"})
     
-    response = dashscope.MultiModalConversation.call(
+    response = call_qwen_api(
+        dashscope,
         api_key=api_key,
-        model=model, # For example, use qwen-plus here. You can change the model name as needed. Model list: https://help.aliyun.com/zh/model-studio/getting-started/models
+        model=model,
         messages=messages,
-        result_format='message',
         response_format=response_format,
-        )
+        force_multimodal=True,
+    )
     
     if response.status_code == 200:
-        return response.output.choices[0].message.content[0]['text']
+        return extract_qwen_api_response_text(response)
     else:
         raise api_error_from_response(response, "Qwen-Image-Edit API request")
 
@@ -435,16 +438,16 @@ def api(prompt, model, api_key=None, kwargs={}):
     
     response_format = kwargs.get('response_format', None)
     
-    response = dashscope.Generation.call(
+    response = call_qwen_api(
+        dashscope,
         api_key=api_key,
-        model=model, # For example, use qwen-plus here. You can change the model name as needed. Model list: https://help.aliyun.com/zh/model-studio/getting-started/models
+        model=model,
         messages=messages,
-        result_format='message',
         response_format=response_format,
-        )
+    )
     
     if response.status_code == 200:
-        return response.output.choices[0].message.content
+        return extract_qwen_api_response_text(response)
     else:
         raise api_error_from_response(response, "Qwen-Image API request")
 
@@ -669,7 +672,8 @@ class QwenImageEditPromptGenerator:
                     if api_model_id not in QWEN_API_VISION_MODEL_IDS:
                         message = (
                             f'"{api_model_id}" is text-only and cannot be used for Qwen-Image-Edit. '
-                            "Please select a vision-capable model such as qwen3.7-plus, a Qwen3.6 model, or a qwen-vl-* model."
+                            "Please select a vision-capable model such as qwen3.8-max, "
+                            "a Qwen3.7 Plus/Flash model, a Qwen3.6 model, or a qwen-vl-* model."
                         )
                         print(f"[Qwen Prompt Rewriter] Execution blocked: {message}")
                         return (ExecutionBlocker(message),)

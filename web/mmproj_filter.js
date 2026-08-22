@@ -8,6 +8,21 @@ const TARGET_NODES = {
 };
 const QWEN_NODE_NAME = "QwenImageEditPromptGenerator";
 const WAN_NODE_NAME = "WanVideoPromptGenerator";
+const VISION_API_MODEL_IDS = new Set([
+    "qwen3.8-max",
+    "qwen3.7-plus",
+    "qwen3.7-flash",
+    "qwen3.7-max-2026-06-08",
+    "qwen3.7-plus-2026-05-26",
+    "qwen3.7-flash-2026-07-15",
+    "qwen3.6-plus",
+    "qwen3.6-flash",
+    "qwen3.6-plus-2026-04-02",
+    "qwen3.6-flash-2026-04-16",
+    "qwen3.6-35b-a3b",
+    "qwen-vl-max",
+    "qwen-vl-plus",
+]);
 
 function normalizePath(value) {
     return String(value || "").replaceAll("\\", "/");
@@ -29,9 +44,7 @@ function normalizeApiModelName(value) {
 
 function isVisionApiModel(value) {
     const model = normalizeApiModelName(value);
-    return model.startsWith("qwen3.7-plus")
-        || model.startsWith("qwen3.6-")
-        || model.startsWith("qwen-vl-");
+    return VISION_API_MODEL_IDS.has(model);
 }
 
 function isLocalModel(value, config) {

@@ -11,6 +11,16 @@ All notable changes to ComfyUI-MultiModal-Prompt-Nodes will be documented in thi
   - Added Qwen3.8 mmproj auto-detection, requirement messages, and regression tests
   - Preserved the existing non-thinking generation behavior
 
+- Updated Qwen cloud API model support
+  - Added `qwen3.8-max`, `qwen3.8-2.4t-a95b`, Qwen3.7 Flash, and the vision-capable June 8 Qwen3.7 Max snapshot
+  - Routes multimodal model families through the DashScope multimodal endpoint even for text-only prompts
+  - Keeps the Qwen Image-Edit and Wan Image-to-Video model filters synchronized with the API vision model registry
+  - Requests JSON Object output for Qwen Image-Edit prompt rewriting so structured responses can be parsed reliably
+  - Keeps `qwen3.7-plus` as the default and explicitly disables thinking for supported prompt-rewriting models
+  - Removed models retired on May 13, 2026 and corrected the October 10, 2026 retirement notices for `qwen-vl-max`, `qwen-vl-plus`, and `qwen-turbo`
+  - Keeps the active `qwen-plus` and `qwen-max` model IDs selectable without retirement warnings
+  - Centralized Qwen API response text extraction across Qwen and Wan nodes
+
 
 ## [1.0.15] - 2026-07-31
 
