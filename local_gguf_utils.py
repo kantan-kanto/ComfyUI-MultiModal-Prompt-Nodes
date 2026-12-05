@@ -1,10 +1,19 @@
 import os
+import re
 from typing import Iterator, List, Optional, Tuple
 
 import folder_paths
 
 
 LOCAL_LLM_SEARCH_DIRS: Tuple[str, ...] = ("LLM", "text_encoders")
+
+_GGUF_SPLIT_NAME_RE = re.compile(r"-(\d{5})-of-(\d{5})\.gguf$", re.IGNORECASE)
+
+
+def is_secondary_gguf_split(file_name: str) -> bool:
+    """True for files 2..N of a split GGUF; llama.cpp loads them from file 1."""
+    match = _GGUF_SPLIT_NAME_RE.search(file_name)
+    return bool(match) and int(match.group(1)) != 1
 
 
 def _get_search_dirs() -> List[str]:
@@ -63,6 +72,8 @@ def discover_local_gguf_models(qwen_only: bool = False) -> List[str]:
     for full_path in iter_local_gguf_files():
         file_name = os.path.basename(full_path)
         if file_name.startswith("mmproj"):
+            continue
+        if is_secondary_gguf_split(file_name):
             continue
         if qwen_only and "qwen" not in file_name.lower():
             continue

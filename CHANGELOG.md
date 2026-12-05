@@ -5,6 +5,12 @@ All notable changes to ComfyUI-MultiModal-Prompt-Nodes will be documented in thi
 
 ## [Unreleased]
 
+- Added support for Qwen4 local GGUF models (for example Qwen4-35B-A3B)
+  - Detects Qwen4 from filenames containing `qwen4` and auto-detects a matching `mmproj-Qwen4-*` file
+  - Vision mode uses `GenericMTMDChatHandler` with the chat template embedded in the GGUF; requires a JamePeng `llama-cpp-python` build that supports Qwen4, such as 0.4.10
+  - Turns thinking off in both Vision and text-only mode
+- Split GGUF models (`-00001-of-0000N.gguf`) now appear once in the local model list; selecting a later part used to fail
+
 
 ## [1.0.16] - 2026-08-22
 

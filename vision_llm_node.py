@@ -19,7 +19,7 @@
 """
 Vision LLM Node (vision_llm_node.py)
 Local GGUF vision language model node for ComfyUI
-Supports Qwen2.5-VL, Qwen3-VL, Qwen3.5, Qwen3.6 and Qwen3.8 with multi-image input
+Supports Qwen2.5-VL, Qwen3-VL, Qwen3.5, Qwen3.6, Qwen3.8 and Qwen4 with multi-image input
 Part of ComfyUI-MultiModal-Prompt-Nodes
 """
 
@@ -67,7 +67,8 @@ except ImportError:
 
 # llama-cpp-python imports
 try:
-    # Qwen2.5-VL, Qwen3-VL, Qwen3.5, Qwen3.6 and Qwen3.8 vision support via Qwen2VLChatHandler / Qwen3VLChatHandler / Qwen35ChatHandler
+    # Qwen2.5-VL, Qwen3-VL, Qwen3.5, Qwen3.6 and Qwen3.8 vision support via Qwen2VLChatHandler / Qwen3VLChatHandler / Qwen35ChatHandler.
+    # Qwen4 vision support via GenericMTMDChatHandler, which renders the chat template embedded in the GGUF.
     from llama_cpp import Llama
 
     try:
@@ -97,12 +98,22 @@ try:
     except ImportError:
         QWEN35_AVAILABLE = False
 
+    try:
+        try:
+            from llama_cpp.llama_chat_format import GenericMTMDChatHandler
+        except ImportError:
+            from llama_cpp.llama_multimodal import GenericMTMDChatHandler
+        QWEN4_AVAILABLE = True
+    except ImportError:
+        QWEN4_AVAILABLE = False
+
     LLAMA_CPP_AVAILABLE = True
 except ImportError:
     LLAMA_CPP_AVAILABLE = False
     QWEN2_AVAILABLE = False
     QWEN3_AVAILABLE = False
     QWEN35_AVAILABLE = False
+    QWEN4_AVAILABLE = False
     print("[Vision LLM Node] Warning: llama-cpp-python not available")
 
 
@@ -162,6 +173,54 @@ def _mmproj_keyword_for_handler(handler_cls) -> str:
 
 def _mmproj_kwargs_for_handler(handler_cls, mmproj_path: str) -> Dict[str, str]:
     return {_mmproj_keyword_for_handler(handler_cls): mmproj_path}
+
+
+# The Qwen4 chat template turns thinking on with reasoning effort "high" unless told
+# otherwise. These nodes generate prompts without thinking, like the Qwen3.5 family.
+QWEN4_TEMPLATE_ARGUMENTS: Dict[str, Any] = {"reasoning_effort": "off"}
+
+
+def _install_template_arguments_chat_handler(llm: Any, template_arguments: Dict[str, Any]) -> bool:
+    """Make a text-only model render its GGUF chat template with extra arguments.
+
+    create_chat_completion() cannot pass template arguments, so the embedded
+    template is wrapped in a formatter that adds them. Returns False and keeps the
+    default handler when the model or the installed llama-cpp-python cannot do this.
+    """
+    try:
+        from llama_cpp.llama_chat_format import (
+            Jinja2ChatFormatter,
+            chat_formatter_to_chat_completion_handler,
+        )
+
+        template = llm.metadata.get("tokenizer.chat_template")
+        if not template:
+            raise ValueError("the model has no embedded chat template")
+
+        def token_text(token_id: int) -> str:
+            return llm._model.token_get_text(token_id) if token_id != -1 else ""
+
+        stop_token_ids = [
+            token_id for token_id in (llm.token_eos(), llm.token_eot()) if token_id != -1
+        ]
+        formatter = Jinja2ChatFormatter(
+            template=template,
+            eos_token=token_text(llm.token_eos()),
+            bos_token=token_text(llm.token_bos()),
+            stop_token_ids=stop_token_ids or None,
+        )
+    except Exception as e:
+        print(
+            "[GGUFModelManager] Warning: Could not apply chat template arguments "
+            f"{template_arguments} in text-only mode ({e}); using the model's default template settings."
+        )
+        return False
+
+    def format_with_arguments(**kwargs: Any) -> Any:
+        return formatter(**kwargs, **template_arguments)
+
+    llm.chat_handler = chat_formatter_to_chat_completion_handler(format_with_arguments)
+    return True
 
 # ============================================================================
 # System Prompts
@@ -598,6 +657,9 @@ class GGUFModelManager:
             for family_name in ("qwen35", "qwen3.5", "qwen36", "qwen3.6", "qwen38", "qwen3.8")
         )
 
+    def _infer_is_qwen4(self, model_path: str) -> bool:
+        return "qwen4" in os.path.basename(model_path).lower()
+
     def _auto_detect_mmproj(self, model_path: str) -> Optional[str]:
         """
         Auto-detect mmproj by "family prefix" match.
@@ -626,6 +688,7 @@ class GGUFModelManager:
             "qwen3.6",
             "qwen38",
             "qwen3.8",
+            "qwen4",
         ]
         family = next((k for k in families if name_l.startswith(k)), None)
 
@@ -714,6 +777,7 @@ class GGUFModelManager:
         is_qwen2: bool,
         is_qwen3: bool,
         is_qwen35: bool,
+        is_qwen4: bool = False,
     ) -> tuple[Optional[type], Dict[str, Any], Optional[str]]:
         """Resolve vision-handler configuration without constructing a handler."""
         if force_no_mmproj:
@@ -749,6 +813,25 @@ class GGUFModelManager:
                 handler_label = "Qwen3.5/3.6/3.8"
             else:
                 print("[GGUFModelManager] Error: Qwen3.5/3.6/3.8 requires an existing mmproj file")
+        elif is_qwen4 and QWEN4_AVAILABLE:
+            if mmproj_path is not None and os.path.exists(mmproj_path):
+                handler_cls = GenericMTMDChatHandler
+                handler_kwargs = {
+                    **_mmproj_kwargs_for_handler(handler_cls, mmproj_path),
+                    # None selects the chat template embedded in the GGUF.
+                    "chat_format": None,
+                    "extra_template_arguments": dict(QWEN4_TEMPLATE_ARGUMENTS),
+                    "image_min_tokens": 1024,
+                }
+                handler_label = "Qwen4"
+            else:
+                print("[GGUFModelManager] Error: Qwen4 requires an existing mmproj file")
+        elif is_qwen4:
+            print(
+                "[GGUFModelManager] Warning: GenericMTMDChatHandler is not available in this "
+                "llama-cpp-python build; Qwen4 runs in text-only mode. Install a JamePeng build "
+                "that supports Qwen4 for vision."
+            )
         else:
             print("[GGUFModelManager] Using text-only mode")
 
@@ -772,6 +855,7 @@ class GGUFModelManager:
         is_qwen2 = self._infer_is_qwen2(model_path)
         is_qwen3 = self._infer_is_qwen3(model_path)
         is_qwen35 = self._infer_is_qwen35(model_path)
+        is_qwen4 = self._infer_is_qwen4(model_path)
 
         # If user explicitly selected "(Not required)", force text-only even if the filename contains "qwen3".
         # This prevents accidental Qwen3-VL handler selection and mmproj auto-detection for text-only Qwen3 models.
@@ -811,8 +895,19 @@ class GGUFModelManager:
                         "Please download mmproj file from the model's GGUF repo.\n"
                         f"Expected location: {model_dir}{os.sep}mmproj-*.gguf"
                     )
+        # Qwen4 requires mmproj (unless explicitly disabled)
+        elif is_qwen4 and not force_no_mmproj:
+            if mmproj_path is None:
+                mmproj_path = self._auto_detect_mmproj(model_path)
+                if mmproj_path is None:
+                    model_dir = os.path.dirname(model_path)
+                    raise ValueError(
+                        "Qwen4 requires mmproj file!\n"
+                        "Please download mmproj file from the model's GGUF repo.\n"
+                        f"Expected location: {model_dir}{os.sep}mmproj-*.gguf"
+                    )
 
-        if mmproj_path is not None and (is_qwen2 or is_qwen3 or is_qwen35):
+        if mmproj_path is not None and (is_qwen2 or is_qwen3 or is_qwen35 or is_qwen4):
             mmproj_path = self._normalize_path(mmproj_path)
             print(f"[GGUFModelManager] Using mmproj: {mmproj_path}")
 
@@ -824,6 +919,7 @@ class GGUFModelManager:
             is_qwen2=is_qwen2,
             is_qwen3=is_qwen3,
             is_qwen35=is_qwen35,
+            is_qwen4=is_qwen4,
         )
         use_vision = handler_cls is not None
 
@@ -908,6 +1004,10 @@ class GGUFModelManager:
         except Exception:
             self.unload_model()
             raise
+
+        if is_qwen4 and not use_vision:
+            # Vision passes these through GenericMTMDChatHandler; text-only needs them too.
+            _install_template_arguments_chat_handler(self.model, QWEN4_TEMPLATE_ARGUMENTS)
 
         self.current_model_path = model_path
         self.current_mmproj_path = self._normalize_path(mmproj_path)
