@@ -1,6 +1,6 @@
 # ComfyUI-MultiModal-Prompt-Nodes
 
-**Version:** 1.0.16
+**Version:** 1.0.17
 **License:** GPL-3.0
 
 Multimodal prompt generator nodes for ComfyUI, designed to generate prompts for **Qwen-Image-Edit** and **Wan2.2**.  
@@ -12,6 +12,10 @@ Supports **local LLM / local GGUF models** (Qwen2.5-VL, Qwen3-VL, Qwen3.5, Qwen3
 <summary><strong>Upgrade Notes for Existing Users</strong></summary>
 
 The following notes are intended for existing users upgrading from older releases.
+
+### v1.0.17 Qwen4 support
+
+Local GGUF support now includes Qwen4 models such as Qwen4-35B-A3B. Qwen4 needs a JamePeng `llama-cpp-python` build that supports it, such as 0.4.10. Split GGUF models appear once in the model list: keep every part in the same folder and select the `-00001-of-0000N` file. Qwen3.5/3.6/3.8 no longer think in text-only mode, and a stray `增强提示词：` heading no longer appears after the output-language correction pass.
 
 ### v1.0.16 Qwen3.8 support
 
@@ -554,10 +558,8 @@ Areas needing help:
 
 See [CHANGELOG.md](CHANGELOG.md) for detailed version history.
 
-### Current Version: 1.0.16
-- Added local Qwen3.8 GGUF model detection, vision handler routing, and mmproj auto-detection
-- Added Qwen3.8 Max, Qwen3.8 2.4T-A95B, Qwen3.7 Flash, and updated Qwen3.7 Max API support
-- Added model-aware DashScope text and multimodal endpoint routing
-- Synchronized Qwen Image-Edit and Wan Image-to-Video model filtering with vision capabilities
-- Added structured JSON output handling for Qwen Image-Edit prompt rewriting
-- Updated retired and scheduled-for-retirement API model availability
+### Current Version: 1.0.17
+- Added local Qwen4 GGUF model detection, `GenericMTMDChatHandler` vision routing, and mmproj auto-detection
+- Turned thinking off for Qwen4 and for Qwen3.5/3.6/3.8 text-only generation
+- Listed only the first file of split GGUF models
+- Removed a repeated prompt heading from the output-language correction result
