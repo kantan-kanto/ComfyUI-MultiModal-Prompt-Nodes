@@ -28,6 +28,22 @@ only that file. This file holds how to work here and is read only by Claude.
   package, because its `__init__.py` uses relative imports. Keep it.
 - Never open, print or copy `api_key.txt`. It holds the user's real key.
 
+## Before Committing and Pushing
+
+[jev-lint](https://github.com/mizchi/jev-lint) sends a change and `AGENTS.md`
+to TypeSafe's Jev model and reports where the change breaks a rule. The rules it
+runs are chosen in `.jev-lint.yaml`. It needs `TYPESAFE_API_KEY` in the
+environment and Node 24; never print the key or write it to a file.
+
+- After `git add` and before `git commit`, run
+  `npx -y jev-lint@0.10.0 commits --staged`. It checks the staged change
+  against `AGENTS.md`.
+- Before `git push`, run `npx -y jev-lint@0.10.0 commits`. It checks every
+  unpushed commit, including whether each message describes its diff.
+- Check each finding. Fix it when it is right; it can be wrong, so do not change
+  code only because of a finding. Report findings you did not act on.
+- Verdicts are cached in `.jev-lint/`, which Git ignores.
+
 ## Manual Validation
 
 pytest covers the helper modules and routing, not the nodes running in ComfyUI.

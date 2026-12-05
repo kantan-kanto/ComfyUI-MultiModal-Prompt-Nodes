@@ -53,3 +53,6 @@ output/
 temp/
 
 experiments/
+
+# jev-lint verdict cache
+.jev-lint/
