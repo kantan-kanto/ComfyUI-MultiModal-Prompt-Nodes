@@ -175,8 +175,10 @@ def _mmproj_kwargs_for_handler(handler_cls, mmproj_path: str) -> Dict[str, str]:
     return {_mmproj_keyword_for_handler(handler_cls): mmproj_path}
 
 
-# The Qwen4 chat template turns thinking on with reasoning effort "high" unless told
-# otherwise. These nodes generate prompts without thinking, like the Qwen3.5 family.
+# The Qwen3.5/3.6/3.8 and Qwen4 chat templates turn thinking on unless told otherwise.
+# These nodes generate prompts without thinking. Vision handlers receive the same
+# setting through their own arguments.
+QWEN35_TEMPLATE_ARGUMENTS: Dict[str, Any] = {"enable_thinking": False}
 QWEN4_TEMPLATE_ARGUMENTS: Dict[str, Any] = {"reasoning_effort": "off"}
 
 
@@ -1005,9 +1007,12 @@ class GGUFModelManager:
             self.unload_model()
             raise
 
-        if is_qwen4 and not use_vision:
-            # Vision passes these through GenericMTMDChatHandler; text-only needs them too.
-            _install_template_arguments_chat_handler(self.model, QWEN4_TEMPLATE_ARGUMENTS)
+        if not use_vision:
+            # Vision handlers turn thinking off themselves; text-only needs the same.
+            if is_qwen4:
+                _install_template_arguments_chat_handler(self.model, QWEN4_TEMPLATE_ARGUMENTS)
+            elif is_qwen35:
+                _install_template_arguments_chat_handler(self.model, QWEN35_TEMPLATE_ARGUMENTS)
 
         self.current_model_path = model_path
         self.current_mmproj_path = self._normalize_path(mmproj_path)

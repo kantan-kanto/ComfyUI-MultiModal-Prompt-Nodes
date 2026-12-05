@@ -4,6 +4,15 @@ import re
 from typing import Callable, Dict, Tuple
 
 
+# The correction pass sends the prompt under an "Enhanced Prompt:" heading. Some
+# models repeat that heading, sometimes translated, before the corrected prompt.
+_ECHOED_PROMPT_HEADING_PATTERN = re.compile(
+    r"\A\s*(?:\*\*)?\s*(?:enhanced prompt|rewritten prompt|"
+    r"增强(?:后的)?提示词|改写(?:后的)?提示词|优化(?:后的)?提示词)"
+    r"\s*[:：]\s*(?:\*\*)?\s*",
+    re.IGNORECASE,
+)
+
 _QUOTED_TEXT_PATTERN = re.compile(
     r'"[^"\n]*"|“[^”\n]*”|‘[^’\n]*’|「[^」\n]*」|『[^』\n]*』'
 )
@@ -178,6 +187,11 @@ def build_language_correction_messages(
     ]
 
 
+def strip_echoed_prompt_heading(text: str) -> str:
+    """Remove a leading prompt heading that the model repeated from its input."""
+    return _ECHOED_PROMPT_HEADING_PATTERN.sub("", text, count=1).strip()
+
+
 def ensure_output_language(
     enhanced_prompt: str,
     language: str,
@@ -192,9 +206,9 @@ def ensure_output_language(
         enhanced_prompt,
         source_text,
     )
-    corrected = correction_callback(
-        build_language_correction_messages(protected, language)
-    ).strip()
+    corrected = strip_echoed_prompt_heading(
+        correction_callback(build_language_correction_messages(protected, language))
+    )
     placeholders_preserved = all(
         placeholder in corrected for placeholder in placeholders
     )

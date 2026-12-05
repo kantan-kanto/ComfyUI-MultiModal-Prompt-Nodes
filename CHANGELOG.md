@@ -9,6 +9,8 @@ All notable changes to ComfyUI-MultiModal-Prompt-Nodes will be documented in thi
   - Detects Qwen4 from filenames containing `qwen4` and auto-detects a matching `mmproj-Qwen4-*` file
   - Vision mode uses `GenericMTMDChatHandler` with the chat template embedded in the GGUF; requires a JamePeng `llama-cpp-python` build that supports Qwen4, such as 0.4.10
   - Turns thinking off in both Vision and text-only mode
+- Fixed Qwen3.5/3.6/3.8 local models thinking in text-only mode (no image, or the Chinese normalization pass); thinking is now off there as in Vision mode
+- Fixed a leading `增强提示词：` (or `Enhanced Prompt:`) heading left in the output after the output-language correction pass
 - Split GGUF models (`-00001-of-0000N.gguf`) now appear once in the local model list; selecting a later part used to fail
 
 

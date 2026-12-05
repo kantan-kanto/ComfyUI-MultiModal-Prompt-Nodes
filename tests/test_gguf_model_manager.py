@@ -259,12 +259,51 @@ class GGUFModelManagerTests(unittest.TestCase):
 
         self.assertEqual(calls, [{"reasoning_effort": "off"}])
 
+    def test_qwen35_family_text_only_turns_thinking_off(self):
+        for model_name in (
+            "Qwen3.5-9B-Q8_0.gguf",
+            "Qwen3.6-35B-A3B-Q4_K_M.gguf",
+            "Qwen3.8-27B-Q4_K_M.gguf",
+        ):
+            with self.subTest(model_name=model_name):
+                with mock.patch.object(
+                    vision_llm_node, "_install_template_arguments_chat_handler"
+                ) as install:
+                    model = vision_llm_node.GGUFModelManager().load_model(
+                        model_name,
+                        "(Not required)",
+                    )
+
+                install.assert_called_once_with(model, {"enable_thinking": False})
+
+    def test_qwen35_family_vision_keeps_the_handler_without_template_arguments(self):
+        class FakeQwen35Handler:
+            def __init__(self, **kwargs):
+                pass
+
+        with (
+            mock.patch.object(vision_llm_node, "QWEN35_AVAILABLE", True),
+            mock.patch.object(
+                vision_llm_node, "Qwen35ChatHandler", FakeQwen35Handler, create=True
+            ),
+            mock.patch.object(
+                vision_llm_node, "_install_template_arguments_chat_handler"
+            ) as install,
+        ):
+            model = vision_llm_node.GGUFModelManager().load_model(
+                "Qwen3.8-27B-Q4_K_M.gguf",
+                "mmproj-Qwen3.8-27B-BF16.gguf",
+            )
+
+        install.assert_not_called()
+        self.assertIn("chat_handler", model.kwargs)
+
     def test_other_text_only_models_keep_the_default_chat_handler(self):
         with mock.patch.object(
             vision_llm_node, "_install_template_arguments_chat_handler"
         ) as install:
             vision_llm_node.GGUFModelManager().load_model(
-                "Qwen3.8-27B-Q4_K_M.gguf",
+                "Qwen3VL-8B-Instruct-Q8_0.gguf",
                 "(Not required)",
             )
 

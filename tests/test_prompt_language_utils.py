@@ -10,6 +10,7 @@ from prompt_language_utils import (
     protect_source_quoted_literals,
     resolve_output_language,
     restore_protected_literals,
+    strip_echoed_prompt_heading,
 )
 
 
@@ -177,6 +178,30 @@ class PromptLanguageUtilsTests(unittest.TestCase):
         self.assertEqual(result, "少女缓慢地看向镜头。")
         self.assertTrue(corrected)
         self.assertEqual(len(calls), 1)
+
+    def test_correction_output_drops_translated_enhanced_prompt_heading(self):
+        result, corrected = ensure_output_language(
+            "少女がゆっくりカメラを見る。",
+            "zh",
+            "",
+            lambda messages: "增强提示词：\n少女缓慢地看向镜头。",
+        )
+
+        self.assertEqual(result, "少女缓慢地看向镜头。")
+        self.assertTrue(corrected)
+
+    def test_strip_echoed_prompt_heading_variants(self):
+        cases = {
+            "Enhanced Prompt:\nA girl fishing.": "A girl fishing.",
+            "**Enhanced prompt:** A girl fishing.": "A girl fishing.",
+            "增强后的提示词: 少女钓鱼。": "少女钓鱼。",
+            "改写提示词：少女钓鱼。": "少女钓鱼。",
+            "少女钓鱼。增强提示词：保持": "少女钓鱼。增强提示词：保持",
+            "A sign reading Enhanced Prompt: hello": "A sign reading Enhanced Prompt: hello",
+        }
+        for text, expected in cases.items():
+            with self.subTest(text=text):
+                self.assertEqual(strip_echoed_prompt_heading(text), expected)
 
     def test_invalid_correction_fails_instead_of_returning_wrong_language(self):
         with self.assertRaises(RuntimeError):
