@@ -61,6 +61,11 @@ rule here can be checked against a diff.
   access, model files or an API key: stub ComfyUI and optional modules through
   `sys.modules` as `tests/test_wan_language_routing.py` does, and mock API calls.
 - A bug fix adds a test whose name states the condition that used to fail.
+- A change to the retryable status codes or transient error names in
+  `api_retry_utils.py`, or to the model IDs, labels or capabilities in
+  `qwen_api_models.py`, updates the tests that pin them in the same commit. A
+  mutation-testing survivor on them is a missing test unless it changes only
+  message text. See `docs/mutation-testing.md`.
 
 ## Documentation and Releases
 

@@ -3,6 +3,8 @@ tests/
 .pytest_cache/
 .github/
 .vscode/
+tools/
+docs/mutation-testing.md
 
 # Development-only configuration and agent instructions
 conftest.py
